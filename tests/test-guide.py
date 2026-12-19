@@ -2908,9 +2908,75 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
           and any("Motorola firmware" in t for t in shown))
     flx = app.Device("adb:flx", "adb", WayBackAccess(), {"serial": "F1", "compatible": "furilabs,flx1"})
     check("another phone keeps the old words", "This is not a Volla Phone Plinius" in texts(app.InstallPage(win, flx)))
+    # In its rescue system: a system instead of Android, in words without Volla OS and the memory card
+    ultra_rescue = app.Device("ssh:ultra", "ssh", WayBackAccess(), {"serial": "ZY1", "os_id": app.RESCUE_ID,
+                                                                    "slot": "a", "codename": "ctwo"})
+    stub = types.SimpleNamespace(device=ultra_rescue, win=types.SimpleNamespace(
+        config={"rescue_in": {"ZY1": {"partition": "init_boot_a"}}}, backups=[], push=pages.append))
+    stub.add_internal, stub.on_phone_image = lambda *a: check("no places without a memory card", False), lambda: None
+    stub.add_phone_install = lambda prefs, backed_up: app.ChangePage.add_phone_install(stub, prefs, backed_up)
+    prefs = app.Adw.PreferencesPage()
+    app.ChangePage.add_own_storage(stub, prefs, None)
+    shown = texts(prefs)
+    check("the Ultra's rescue system offers a system inside the phone once its partitions are backed up",
+          "Install on the phone itself" in shown
+          and "Replaces Android with a system from an image file. All data of Android is erased." in shown
+          and any(t.startswith("A system instead of Android overwrites these partitions.") for t in shown)
+          and {"boot_a", "vendor_boot_a", "init_boot_a", "userdata"} <= shown
+          and not any("Volla OS" in t or "memory card" in t for t in shown)
+          and not find(prefs, app.Adw.ButtonRow, "Choose image…").get_sensitive())
     app.in_thread = real_thread
 else:
     print("  skipped: the pages of the Ultra (no gtk4-broadwayd)")
+
+
+# A system inside the phone: only phones the app knows for it, and only an image made for that phone
+own = {p.id: p.own_storage for p in app.PROFILES}
+check("the Plinius, the Plus and the Ultra take a system inside the phone, the FLX1 not yet",
+      own == {"volla-plinius-plus": True, "volla-plinius": True, "furilabs-flx1s": False, "furilabs-flx1": False,
+              "motorola-ctwo": True})
+check("the system the Ultra came with is Android, the Plinius's Volla OS",
+      app.find_profile({"codename": "ctwo"}).android == "Android"
+      and app.find_profile({"codename": "ansuz"}).android == "Volla OS")
+flx_rescue = types.SimpleNamespace(rescue=True, profile=app.find_profile({"compatible": "furilabs,flx1"}), serial="F1")
+check("a phone without it is told so", app.phone_install_problem(flx_rescue, {}, None, 0)
+      == "Installing on the phone itself is not made for this phone yet.")
+if shutil.which("mkfs.ext4"):
+    def made_image(name, device):
+        tree = tmp / f"made-{name}"
+        (tree / "var/lib/lxc/android").mkdir(parents=True)
+        (tree / app.IMAGE_NEEDS[0]).write_bytes(b"android")
+        (tree / "etc").mkdir()
+        (tree / "etc/os-release").write_text('PRETTY_NAME="Arch Linux ARM"\n')
+        boot = tree / app.PHONE_BOOT_DIR
+        boot.mkdir(parents=True)
+        for part, magic in app.PHONE_BOOT_MAGIC.items():
+            (boot / f"{part}.img").write_bytes(magic.ljust(8192, b"\0"))
+        if device is not None:
+            (tree / app.PHONE_DEVICE).write_text(device)
+        img = tmp / f"made-{name}.img"
+        subprocess.run(["mkfs.ext4", "-q", "-F", "-b", "4096", "-d", str(tree), str(img), "16M"], check=True)
+        image = app.SystemImage(str(img))
+        image.check()
+        return image
+
+    ultra, plinius, plus = (app.find_profile({"codename": c}) for c in ("ctwo", "ansuz", "ansuz_plus"))
+    for_ultra, before, for_plinius = made_image("ctwo", "ctwo\n"), made_image("before", None), made_image("ansuz", "ansuz")
+    check("an image names the phone it is made for; one made before the name is the Plinius's",
+          (for_ultra.made_for, before.made_for, for_plinius.made_for, for_ultra.problem) == ("ctwo", "ansuz", "ansuz", ""))
+    check("an image for the Ultra goes inside the Ultra only",
+          for_ultra.phone_problem(ultra) == "" and for_ultra.phone_problem(plinius)
+          == "This image is made for another phone (ctwo), not for the Volla Phone Plinius.")
+    check("a Plinius image goes inside the Plinius and the Plus, never the Ultra",
+          before.phone_problem(plinius) == for_plinius.phone_problem(plus) == ""
+          and before.phone_problem(ultra) == "This image is made for another phone (ansuz), not for the Motorola Edge "
+          "50 Ultra.")
+    check("an image for a phone the app does not know goes nowhere",
+          "made for another phone (nophone)" in made_image("unknown", "nophone").phone_problem(plinius))
+    check("a strange name in it is refused", made_image("strange", "../ctwo;reboot").problem
+          == "This image names no valid phone it is made for.")
+else:
+    print("  skipped: images for a phone (no mkfs.ext4)")
 
 
 print("All guide checks passed")

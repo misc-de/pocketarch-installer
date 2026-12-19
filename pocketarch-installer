@@ -198,7 +198,7 @@ if zstd is None:
 APP_ID = "eu.pocketarch.Installer"
 # A proper name, not translated
 APP_NAME = "PocketArch Installer"
-VERSION = "0.54"
+VERSION = "0.55"
 HERE = os.path.dirname(os.path.realpath(__file__))
 # Data lies next to the bin folder: /usr/share for the package, ~/.local/share after install.sh,
 # /app/share in the Flatpak
@@ -371,14 +371,17 @@ class Profile:
     sent along, so the rescue system cannot start from memory (start_rescue).
     back_from_rescue: the original goes back to rescue_partition from inside the rescue system, because
     neither the bootloader (it refuses a patched init_boot) nor fastbootd (it starts with the ramdisk of
-    init_boot, which is the rescue system then) can write it (see write_original)."""
+    init_boot, which is the rescue system then) can write it (see write_original).
+    own_storage: a system can go into the phone's own storage from the rescue system (run_install_phone),
+    in place of android, the name of the system it came with."""
 
     def __init__(self, id, name, compatibles=(), codenames=(), models=(), rescue_partition="", ota_index="",
-                 unlock="", memory_rescue=True, back_from_rescue=False):
+                 unlock="", memory_rescue=True, back_from_rescue=False, own_storage=False, android="Android"):
         self.id, self.name = id, name
         self.compatibles, self.codenames, self.models = compatibles, codenames, models
         self.rescue_partition, self.ota_index, self.unlock = rescue_partition, ota_index, unlock
         self.memory_rescue, self.back_from_rescue = memory_rescue, back_from_rescue
+        self.own_storage, self.android = own_storage, android
 
     def matches(self, info):
         compatible = info.get("compatible", "").split()
@@ -396,9 +399,10 @@ PROFILES = (
     # both are called ansuz on the update server. So they are treated alike (see same_profile).
     Profile("volla-plinius-plus", "Volla Phone Plinius Plus", codenames=("ansuz-plus", "ansuz_plus"),
             models=("plinius plus",), rescue_partition="init_boot",
-            ota_index="https://ota.volla.tech/api/v1/ansuz/stable/0"),
+            ota_index="https://ota.volla.tech/api/v1/ansuz/stable/0", own_storage=True, android="Volla OS"),
     Profile("volla-plinius", "Volla Phone Plinius", codenames=("ansuz",), models=("plinius",),
-            rescue_partition="init_boot", ota_index="https://ota.volla.tech/api/v1/ansuz/stable/0"),
+            rescue_partition="init_boot", ota_index="https://ota.volla.tech/api/v1/ansuz/stable/0",
+            own_storage=True, android="Volla OS"),
     Profile("furilabs-flx1s", "FuriLabs FLX1s", compatibles=("furilabs,flx1s",), models=("flx1s",)),
     Profile("furilabs-flx1", "FuriLabs FLX1", compatibles=("furilabs,flx1",), models=("flx1",)),
     # Qualcomm SM8635, A/B, no memory card. Android says model "motorola edge 50 ultra", device "ctwo"; the
@@ -407,8 +411,11 @@ PROFILES = (
     # rescue system sent with it never runs, the phone starts Android. So it goes into init_boot as on the
     # Plinius Plus. fastbootd starts with that ramdisk too: with the rescue system in init_boot it starts the
     # rescue system, and the bootloader refuses a patched original (Magisk), so it goes back from there.
+    # A system inside the phone comes as on the Plinius: written from the rescue system, which reaches the
+    # boot partitions as block devices (only fastboot needs fastbootd for them).
     Profile("motorola-ctwo", "Motorola Edge 50 Ultra", codenames=("ctwo",), models=("edge 50 ultra",),
-            rescue_partition="init_boot", unlock="motorola", memory_rescue=False, back_from_rescue=True),
+            rescue_partition="init_boot", unlock="motorola", memory_rescue=False, back_from_rescue=True,
+            own_storage=True),
 )
 
 
@@ -3711,6 +3718,10 @@ IMAGE_NEEDS = ("var/lib/lxc/android/android-rootfs.img",)
 # the Volla project puts these into the image; their vendor_boot.img names no systempart.
 PHONE_BOOT_DIR = "usr/share/plinius-boot"
 PHONE_BOOT_MAGIC = {"boot": b"ANDROID!", "vendor_boot": b"VNDRBOOT", "init_boot": b"ANDROID!"}
+# The codename of the phone the image is made for (image/mkimage.sh). Its boot images go to no other phone:
+# those of a Plinius would not start a Motorola. An image without it is one made before, for the Plinius.
+PHONE_DEVICE = f"{PHONE_BOOT_DIR}/device"
+PHONE_DEVICE_BEFORE = "ansuz"
 # Where the kernel command line is in the header of a vendor boot image
 VENDOR_CMDLINE = 28, 2048
 # Halium's ramdisk takes the system from this file on the data partition, and in that layout also looks
@@ -3920,6 +3931,8 @@ class SystemImage:
         # On the card the system goes to the data partition as rootfs.img (PHONE_CARD_DATA_MARK), next to the
         # Android image of this size
         self.in_data, self.android_size = False, 0
+        # The codename of the phone it is made for (PHONE_DEVICE)
+        self.made_for = PHONE_DEVICE_BEFORE
 
     def card_place_problem(self, place, parts=()):
         """Why this image cannot go to a place on the card (system and data partition), or "". parts: those
@@ -3969,6 +3982,12 @@ class SystemImage:
                 self.vendor = vendor_pins(ext4)
                 self.in_data = ext4.lookup(PHONE_CRYPT_MARK) is not None and ext4.lookup(PHONE_CARD_DATA_MARK) is not None
                 self.android_size = ext4.open_file(IMAGE_NEEDS[0]).size
+                made_for = (ext4.read_file(PHONE_DEVICE) or b"").decode(errors="replace").strip()
+                if made_for:
+                    if not re.fullmatch(r"[a-z0-9_-]{1,32}", made_for):
+                        self.problem = _("This image names no valid phone it is made for.")
+                        return
+                    self.made_for = made_for
                 if os.fstat(f.fileno()).st_size < self.size:
                     self.problem = _("This image is incomplete.")
         except (OSError, EOFError, ValueError, struct.error, zstd.ZstdError) as err:
@@ -3992,8 +4011,14 @@ class SystemImage:
     def open(self):
         return open(self.temporary or self.path, "rb")
 
-    def phone_problem(self):
-        """Why this image cannot replace the system in the phone's own storage, or ""."""
+    def phone_problem(self, profile=None):
+        """Why this image cannot replace the system in the phone's own storage, or "". profile: that of the phone,
+        whose boot images the image must bring (made_for)."""
+        if profile:
+            target = find_profile({"codename": self.made_for})
+            if not target or not same_profile(target.id, profile.id):
+                return _("This image is made for another phone ({codename}), not for the {name}.").format(
+                    codename=self.made_for, name=profile.name)
         with self.open() as f:
             ext4 = Ext4Reader(f)
             for name, magic in PHONE_BOOT_MAGIC.items():
@@ -4764,8 +4789,8 @@ def phone_install_problem(device, config, image, system_size):
     """Why this system cannot be installed on the phone itself now, or ""."""
     if not device.rescue:
         return _("This only works in the rescue system. Nothing was changed.")
-    if not device.profile or not device.profile.id.startswith("volla-plinius"):
-        return _("This is only made for the Volla Phone Plinius.")
+    if not device.profile or not device.profile.own_storage:
+        return _("Installing on the phone itself is not made for this phone yet.")
     pending = pending_rescue(config, device.serial)
     if not pending or not re.fullmatch(r"init_boot_[ab]", pending["partition"]):
         return _("The app must know which partition holds the rescue system. Start the rescue system from the "
@@ -4773,7 +4798,7 @@ def phone_install_problem(device, config, image, system_size):
     if image.size > system_size:
         return _("This image needs {need}, more than the size you chose for the system.").format(
             need=size_text(image.size))
-    return image.phone_problem()
+    return image.phone_problem(device.profile)
 
 
 def known_init_boot(config, serial, slot, kind):
@@ -9110,23 +9135,28 @@ class ChangePage(FollowingPage):
         """What changes the phone's own storage: places there and a system instead of Volla OS, each only once a
         backup holds what it overwrites (see missing_backup)."""
         d = self.device
-        if not d.rescue or not is_plinius(d):
+        if not d.rescue or not d.profile or not d.profile.own_storage:
             return
         pending = pending_rescue(self.win.config, d.serial)
         known = pending and re.fullmatch(r"init_boot_[ab]", pending["partition"])
         names = phone_changes(pending["partition"][len("init_boot"):]) if known else INTERNAL_CHANGES
         group, missing = backup_group(self.win, d, names, _(
-            "Places on the phone itself and a system instead of Volla OS overwrite these partitions."))
+            "Places on the phone itself and a system instead of Volla OS overwrite these partitions.") if card else _(
+            "A system instead of {android} overwrites these partitions.").format(android=d.profile.android))
         prefs.add(group)
         if card:
             self.add_internal(prefs, card, not any(n in missing for n in INTERNAL_CHANGES))
         self.add_phone_install(prefs, bool(known) and not missing)
 
     def add_phone_install(self, prefs, backed_up):
-        """A system instead of Volla OS, in the phone's own storage. Works without a memory card."""
+        """A system instead of Volla OS, in the phone's own storage. Works without a memory card. On a phone made
+        without one (no Volla OS either), the same in words of its own."""
+        android = self.device.profile.android
         group = Adw.PreferencesGroup(title=_("Install on the phone itself"), description=_(
             "Replaces Volla OS with a system from an image file. It then starts without a memory card, from storage "
-            "that is much faster. All data of Volla OS is erased."))
+            "that is much faster. All data of Volla OS is erased.") if is_plinius(self.device) else _(
+            "Replaces {android} with a system from an image file. All data of {android} is erased.").format(
+            android=android))
         group.add(button_row(_("Choose image…"), "document-open-symbolic", self.on_phone_image, sensitive=backed_up))
         prefs.add(group)
 
@@ -9142,7 +9172,7 @@ class ChangePage(FollowingPage):
             image = SystemImage(path)
 
             def done(_result, error):
-                problem = error or image.problem or (image.phone_problem() if not error else "")
+                problem = error or image.problem or (image.phone_problem(self.device.profile) if not error else "")
                 if problem:
                     image.close()
                     alert(self.win, _("This image cannot be installed"), problem, [("close", _("Close"))])
@@ -9155,12 +9185,14 @@ class ChangePage(FollowingPage):
         dialog.open(self.win, None, chosen)
 
     def confirm_phone_install(self, image):
+        plinius, android = is_plinius(self.device), self.device.profile.android
         size = Adw.SpinRow.new_with_range(max(2, image.size / (1 << 30)), 200, 1)
         size.set_title(_("System in GiB"))
         size.set_subtitle(_("The rest of the storage is for your data."))
         size.set_value(max(PHONE_SYSTEM_DEFAULT, image.size) / (1 << 30))
         sure = Adw.SwitchRow(title=_("I have a backup and accept the loss"),
-                             subtitle=_("All data of Volla OS on this phone will be erased."))
+                             subtitle=_("All data of Volla OS on this phone will be erased.") if plinius else _(
+                                 "All data of {android} on this phone will be erased.").format(android=android))
         group = Adw.PreferencesGroup()
         group.add(size)
         group.add(sure)
@@ -9180,7 +9212,9 @@ class ChangePage(FollowingPage):
                 alert(self.win, _("That is not possible"), problem, [("close", _("Close"))])
                 return
             title = own_menu_title(self.device, self.win.config)
-            if title:
+            if not plinius:
+                text = _("The phone is restarting into the new system.")
+            elif title:
                 text = _("The phone is restarting. Without a memory card it starts the new system. With one, choose "
                          "“{title}” in the boot menu: that entry now starts the new system, whatever its name says. "
                          "Other entries stay as they are.").format(title=title)
@@ -9192,11 +9226,18 @@ class ChangePage(FollowingPage):
                                lambda job: run_install_phone(job, self.device, self.win.config, image, bytes_),
                                _("The system is installed"), text, image.close)
 
-        alert(self.win, _("Replace Volla OS with {name}?").format(name=image.name), _(
-            "Volla OS can no longer start, and all its data is erased. The way back is a backup of it, or the Volla OS "
-            "package. The bootloader and the partition table stay as they are, and so do systems on the memory card."),
-              [("cancel", _("Cancel")), ("go", _("Replace Volla OS"))], response, Adw.ResponseAppearance.DESTRUCTIVE,
-              extra=group)
+        if plinius:
+            title, body, button = _("Replace Volla OS with {name}?").format(name=image.name), _(
+                "Volla OS can no longer start, and all its data is erased. The way back is a backup of it, or the "
+                "Volla OS package. The bootloader and the partition table stay as they are, and so do systems on the "
+                "memory card."), _("Replace Volla OS")
+        else:
+            title, body, button = _("Replace {android} with {name}?").format(android=android, name=image.name), _(
+                "{android} can no longer start, and all its data is erased. The way back is a backup of it, or the "
+                "firmware package of the phone's maker. The bootloader and the partition table stay as they "
+                "are.").format(android=android), _("Replace {android}").format(android=android)
+        alert(self.win, title, body, [("cancel", _("Cancel")), ("go", button)], response,
+              Adw.ResponseAppearance.DESTRUCTIVE, extra=group)
 
     def add_internal(self, prefs, card, backed_up):
         """Stufe 6: places in the phone's own storage."""

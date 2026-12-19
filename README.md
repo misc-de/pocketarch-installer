@@ -195,7 +195,7 @@ bootloader and writing an original back are on Systems, under "Rescue system and
 
 ## Motorola Edge 50 Ultra
 
-The Edge 50 Ultra (`ctwo`) is known under **Advanced**; the installation of PocketArch itself is not there yet.
+The Edge 50 Ultra (`ctwo`) is known under **Advanced**; the guided installation of PocketArch is not there yet.
 The installation page names the phone and leads there, its Systems tab to "Rescue system and bootloader".
 What its page does, as the phone behaved:
 
@@ -219,6 +219,13 @@ What its page does, as the phone behaved:
   root into the bootloader the app reads its `init_boot` (with Magisk not the one `vbmeta` names) and writes
   exactly that back. The partition list leaves out the whole UFS units that Qualcomm lists by name (`sda` …
   `sdf`, one of them with `userdata`).
+- **A system inside the phone:** in its rescue system, once a backup made in that run holds `boot`,
+  `vendor_boot`, `init_boot` of the slot and `userdata`, "Install on the phone itself" puts an image in place
+  of Android as on the Plinius: `userdata` becomes ext4 with `rootfs.img` and `android-rootfs.img`, then the
+  three boot images of the image go to that slot, `init_boot` last. The rescue system writes them as block
+  devices; only fastboot needs fastbootd for them. An image names the phone it is made for
+  (`/usr/share/plinius-boot/device`, made by the Volla project's `image/mkimage.sh`; one without it is a
+  Plinius image), and its boot images go to no other phone.
 
 If the PC's kernel log shows the USB link failing during a backup, restore or firmware (a port shut down for
 interference, "EMI"), the error names the cable and the port as the likely cause.

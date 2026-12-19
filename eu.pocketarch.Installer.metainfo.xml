@@ -28,6 +28,11 @@
   <url type="homepage">https://github.com/misc-de/pocketarch-installer</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.55" date="2026-12-20">
+      <description>
+        <p>Installs a system inside the Motorola Edge 50 Ultra from its rescue system, in place of Android, as on the Plinius. An image names the phone it is made for, and its boot images go to no other phone.</p>
+      </description>
+    </release>
     <release version="0.54" date="2026-12-19">
       <description>
         <p>Starts the rescue system on the Motorola Edge 50 Ultra: it goes into init_boot, and the original, also one patched by Magisk, goes back from the rescue system itself. Asks Motorola's bootloader for the partition sizes it does not list, so that backups can be restored there.</p>
