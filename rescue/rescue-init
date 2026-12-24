@@ -133,6 +133,18 @@ load_modules() {
 	[ -z "$failed" ] || log "not loaded:$failed"
 }
 
+# cool_cpus: GKI kernels start with every core at its highest clock (governor performance), with no
+# Android to change it. A backup over hours then heats the phone up to 100 °C (Motorola Edge 50
+# Ultra) with the cores mostly idle. schedutil clocks by load; the cpufreq drivers are modules, so
+# this runs once they are loaded.
+cool_cpus() {
+	for p in /sys/devices/system/cpu/cpufreq/policy*; do
+		[ -f "$p/scaling_available_governors" ] || continue
+		grep -qw schedutil "$p/scaling_available_governors" && echo schedutil > "$p/scaling_governor"
+		log "$(basename "$p"): $(cat "$p/scaling_governor" 2>/dev/null)"
+	done
+}
+
 job_modules() {
 	# GKI devices: drivers (including the USB controller) are modules in the vendor ramdisk.
 	# The recovery list comes first: Android loads it for recovery and fastbootd, i.e. for a
@@ -164,6 +176,7 @@ job_modules() {
 	done
 	plinius-partlinks
 	log "$last block devices, $(ls /dev/disk/by-partlabel | wc -l) partitions"
+	cool_cpus
 	rm -f /run/plinius-rescue-starting
 
 	# For diagnosis only: an active watchdog that nobody kicks resets the phone

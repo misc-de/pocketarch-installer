@@ -195,9 +195,9 @@ bootloader and writing an original back are on Systems, under "Rescue system and
 
 ## Motorola Edge 50 Ultra
 
-The Edge 50 Ultra (`ctwo`) is known under **Advanced**; the guided installation of PocketArch is not there yet.
-The installation page names the phone and leads there, its Systems tab to "Rescue system and bootloader".
-What its page does, as the phone behaved:
+The Edge 50 Ultra (`ctwo`) has a short way of its own: its page offers **Install PocketArch**, which leads
+through the bootloader into the rescue system, and **Advanced…**, where its Systems tab leads to "Rescue system
+and bootloader". What its pages do, as the phone behaved:
 
 - **Unlocking:** its bootloader takes a code from Motorola. The page reads the unlock data from the
   bootloader (`fastboot oem get_unlock_data`, the lines joined) to copy, opens Motorola's website (its button
@@ -219,9 +219,12 @@ What its page does, as the phone behaved:
   root into the bootloader the app reads its `init_boot` (with Magisk not the one `vbmeta` names) and writes
   exactly that back. The partition list leaves out the whole UFS units that Qualcomm lists by name (`sda` …
   `sdf`, one of them with `userdata`).
-- **A system inside the phone:** in its rescue system, once a backup made in that run holds `boot`,
-  `vendor_boot`, `init_boot` of the slot and `userdata`, "Install on the phone itself" puts an image in place
-  of Android as on the Plinius: `userdata` becomes ext4 with `rootfs.img` and `android-rootfs.img`, then the
+- **A system inside the phone:** in its rescue system the page asks for a backup of the whole phone first
+  (every partition, made in that run; the rescue system packs it with zstd, so empty space hardly takes time).
+  Meanwhile the newest image can be downloaded: the Ultra's images have a folder of their own on the server,
+  `https://dl.pocketarch.eu/images/ctwo/latest.json` (the same form as the Plinius's), and go to
+  `~/.local/share/pocketarch-installer/images/ctwo`. **Install PocketArch…** takes that image, or a file
+  chosen instead, checks it and puts it in place of Android as on the Plinius: `userdata` becomes ext4 with `rootfs.img` and `android-rootfs.img`, then the
   three boot images of the image go to that slot, `init_boot` last. The rescue system writes them as block
   devices; only fastboot needs fastbootd for them. An image names the phone it is made for
   (`/usr/share/plinius-boot/device`, made by the Volla project's `image/mkimage.sh`; one without it is a

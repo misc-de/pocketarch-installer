@@ -198,7 +198,7 @@ if zstd is None:
 APP_ID = "eu.pocketarch.Installer"
 # A proper name, not translated
 APP_NAME = "PocketArch Installer"
-VERSION = "0.55"
+VERSION = "0.56"
 HERE = os.path.dirname(os.path.realpath(__file__))
 # Data lies next to the bin folder: /usr/share for the package, ~/.local/share after install.sh,
 # /app/share in the Flatpak
@@ -373,15 +373,18 @@ class Profile:
     neither the bootloader (it refuses a patched init_boot) nor fastbootd (it starts with the ramdisk of
     init_boot, which is the rescue system then) can write it (see write_original).
     own_storage: a system can go into the phone's own storage from the rescue system (run_install_phone),
-    in place of android, the name of the system it came with."""
+    in place of android, the name of the system it came with.
+    image_dir: the folder of its images on the download server, for a phone other than the Plinius, whose
+    images are in IMAGE_SERVER itself (see PhoneImageSource)."""
 
     def __init__(self, id, name, compatibles=(), codenames=(), models=(), rescue_partition="", ota_index="",
-                 unlock="", memory_rescue=True, back_from_rescue=False, own_storage=False, android="Android"):
+                 unlock="", memory_rescue=True, back_from_rescue=False, own_storage=False, android="Android",
+                 image_dir=""):
         self.id, self.name = id, name
         self.compatibles, self.codenames, self.models = compatibles, codenames, models
         self.rescue_partition, self.ota_index, self.unlock = rescue_partition, ota_index, unlock
         self.memory_rescue, self.back_from_rescue = memory_rescue, back_from_rescue
-        self.own_storage, self.android = own_storage, android
+        self.own_storage, self.android, self.image_dir = own_storage, android, image_dir
 
     def matches(self, info):
         compatible = info.get("compatible", "").split()
@@ -415,7 +418,7 @@ PROFILES = (
     # boot partitions as block devices (only fastboot needs fastbootd for them).
     Profile("motorola-ctwo", "Motorola Edge 50 Ultra", codenames=("ctwo",), models=("edge 50 ultra",),
             rescue_partition="init_boot", unlock="motorola", memory_rescue=False, back_from_rescue=True,
-            own_storage=True),
+            own_storage=True, image_dir="ctwo"),
 )
 
 
@@ -754,12 +757,38 @@ def cache_dir():
     return CACHE
 
 
+def remove_leftovers():
+    """Temporary copies an earlier run left behind when it ended in the middle (an unpacked image takes 8 GB):
+    at the start, before this run makes any. The app runs once per user (one Gio.Application), so none of them
+    is in use."""
+    for path in glob.glob(os.path.join(CACHE, "tmp*.img")) + glob.glob(os.path.join(CACHE, "tmp*.img.zst")):
+        try:
+            if stat.S_ISREG(os.lstat(path).st_mode):
+                os.unlink(path)
+        except OSError:
+            pass
+
+
 def backup_dir(config):
     return config.get("backup_dir") or DEFAULT_DIR
 
 
 def safe_name(text):
     return re.sub(r"[^A-Za-z0-9._-]+", "-", text).strip("-") or "phone"
+
+
+# How fast a backup reads over the USB network with a USB 3 cable (measured: about 140 MB/s from the rescue system
+# of a Motorola Edge 50 Ultra); a USB 2 cable takes about four times as long
+BACKUP_RATE = 140 * 1000 * 1000
+
+
+def duration_text(seconds):
+    """A duration in words for everybody: minutes up to an hour and a half, then whole hours."""
+    minutes = max(1, round(seconds / 60))
+    if minutes < 90:
+        return ngettext("{n} minute", "{n} minutes", minutes).format(n=minutes)
+    hours = round(minutes / 60)
+    return ngettext("{n} hour", "{n} hours", hours).format(n=hours)
 
 
 def size_text(n):
@@ -1550,6 +1579,8 @@ class SshAccess(ShellAccess):
         # USB network interface the phone was found on (see usbnet_link); the password only goes there
         self.link = (link or usbnet_link()) if usbnet else None
         self.env = askpass_env(password) if password else None
+        # Whether the phone has zstd (see packs), asked once
+        self._packs = None
 
     def command(self, remote):
         cmd = ["ssh", "-p", str(self.port), "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=10",
@@ -1626,6 +1657,27 @@ class SshAccess(ShellAccess):
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env)
         p.stdin.write(self.stdin_prefix())
         p.stdin.close()
+        return p
+
+    def packs(self):
+        """Whether the phone can pack what it sends with zstd (the rescue system can since 0.55)."""
+        if self._packs is None:
+            rc, out, _err = run(self.command("command -v zstd"), timeout=15, env=self.env)
+            self._packs = rc == 0 and out.strip().endswith("/zstd")
+        return self._packs
+
+    def packed_reader(self, path, size):
+        """As reader, but packed on the phone by zstd on all its cores and unpacked here: empty space, mostly
+        zeros, then costs next to nothing on the cable (a nearly empty 1 TB userdata: minutes instead of
+        hours). stdout gives the unpacked bytes, a cut-off stream ends in EOFError."""
+        # dd in 4 MiB blocks: head reads the Ultra's storage at about 250 MB/s, dd at 550 MB/s (measured)
+        p = subprocess.Popen(self.command(f"{self.root}sh -c 'set -o pipefail; dd if={path} bs=4M "
+                                          f"iflag=count_bytes,fullblock count={int(size)} status=none | "
+                                          f"zstd -1 -T0 -q -c'"), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, env=self.env)
+        p.stdin.write(self.stdin_prefix())
+        p.stdin.close()
+        p.stdout = zstd.open(p.stdout, "rb")
         return p
 
     def writer(self, path):
@@ -3477,6 +3529,9 @@ def run_backup(job, device, parts, target, rescue_in="", original=None):
         "systems": systems,
         "partitions": [],
         "complete": False,
+        # Every partition of the phone: the backup a phone other than the Plinius needs before PocketArch
+        # goes inside (see whole_backup)
+        "whole": {p.name for p in everything} <= {p.name for p in parts},
     }
     # What runs in the phone itself: vbmeta says Volla OS whatever is inside, so only this tells Ubuntu Touch
     inside = ((getattr(device, "layout", None) or {}).get("phone") or {}) if device.rescue else {}
@@ -3512,11 +3567,22 @@ def run_backup(job, device, parts, target, rescue_in="", original=None):
         else:
             if p.name == rescue_in:
                 extra = {"rescue": True}
-            proc = job.proc = device.access.reader(p.path, p.size)
-            with zstd_writer(out + ".part") as f:
-                done = job.copy(proc.stdout.read, f.write, hasher, done, total, text, p.size)
-            # "head -c" ends after size bytes; a phone that keeps sending is not waited for (full disk)
-            more = proc.stdout.read(1)
+            # Packed on the phone where it can: its empty space then hardly takes time (see packed_reader)
+            packed = device.rescue and getattr(device.access, "packs", lambda: False)()
+            proc = job.proc = (device.access.packed_reader if packed else device.access.reader)(p.path, p.size)
+            try:
+                with zstd_writer(out + ".part") as f:
+                    done = job.copy(proc.stdout.read, f.write, hasher, done, total, text, p.size)
+                # "head -c" ends after size bytes; a phone that keeps sending is not waited for (full disk)
+                more = proc.stdout.read(1)
+            except (EOFError, zstd.ZstdError) as err:
+                # The packed stream broke off or is damaged: what the phone said counts more. A cancel, which
+                # ends the process and so the stream, stays a cancel
+                proc.kill()
+                proc.wait()
+                job.check()
+                raise Failed(_("Reading {name} failed: {error}").format(
+                    name=p.name, error=proc.stderr.read().decode(errors="replace").strip() or str(err)))
             if more:
                 proc.kill()
             rc, err = proc.wait(), proc.stderr.read().decode(errors="replace").strip()
@@ -3958,13 +4024,14 @@ class SystemImage:
                      "start there. Nothing was changed.").format(size=self.block_size, need=INTERNAL_BLOCK)
         return ""
 
-    def check(self, job=None):
-        """Fills in size, name and problem; problem is empty if the image is usable."""
+    def check(self, job=None, progress=None):
+        """Fills in size, name and problem; problem is empty if the image is usable. progress(fraction) is
+        called while a compressed image is unpacked, from this thread."""
         try:
             with open(self.path, "rb") as f:
                 compressed = f.read(4) == b"\x28\xb5\x2f\xfd"
             if compressed:
-                self.unpack(job)
+                self.unpack(job, progress)
             with open(self.temporary or self.path, "rb") as f:
                 ext4 = Ext4Reader(f)
                 self.size, self.block_size = ext4.size, ext4.block_size
@@ -3993,12 +4060,14 @@ class SystemImage:
         except (OSError, EOFError, ValueError, struct.error, zstd.ZstdError) as err:
             self.problem = _("This is not a usable ext4 image ({error}).").format(error=err)
 
-    def unpack(self, job):
-        """Into the cache, private to the user; the size limit is the free space, minus a reserve."""
+    def unpack(self, job, progress=None):
+        """Into the cache, private to the user; the size limit is the free space, minus a reserve. progress:
+        how much of the packed file is read, as a fraction."""
         tmp = tempfile.NamedTemporaryFile(dir=cache_dir(), suffix=".img", delete=False)
         self.temporary = tmp.name
         limit = shutil.disk_usage(cache_dir()).free - (1 << 30)
-        with tmp, zstd.open(self.path, "rb") as f:
+        total = max(1, os.path.getsize(self.path))
+        with tmp, open(self.path, "rb") as raw, zstd.open(raw, "rb") as f:
             written = 0
             while chunk := f.read(CHUNK):
                 if job:
@@ -4007,6 +4076,8 @@ class SystemImage:
                 if written > limit:
                     raise OSError(_("Not enough free space in {dir} to unpack it.").format(dir=CACHE))
                 tmp.write(chunk)
+                if progress:
+                    progress(min(1.0, raw.tell() / total))
 
     def open(self):
         return open(self.temporary or self.path, "rb")
@@ -4773,6 +4844,15 @@ def missing_backup(backups, device, names, empty=()):
     return [n for n in names if n not in held]
 
 
+def whole_backup(backups, device, names=()):
+    """Whether a backup of this run of the rescue system holds the whole phone, complete, and no backup of it
+    is missing names (see missing_backup: the partition with the rescue system only with its original)."""
+    boot_id = device.info.get("boot_id", "") if device.rescue else ""
+    whole = boot_id and any(same_phone(b, device) and b.device.get("boot_id") == boot_id and signed_here(b.data)
+                            and b.complete and b.data.get("whole") is True for b in backups)
+    return bool(whole) and not missing_backup(backups, device, names)
+
+
 def backup_needed(device):
     """Whether putting a system in place of the one inside the phone waits for a backup of it, the way back.
     Not when that is Plinius, which this app put there: a backup of it is no way back to Volla OS (see
@@ -4944,6 +5024,8 @@ def run_install_phone(job, device, config, image, system_size, restart=True, pin
         if backup_needed(device) else []
     if missing:
         raise Failed(backup_first(missing))
+    if is_plinius(device) is False and not whole_backup(list_backups(backup_dir(config)), device):
+        raise Failed(_("Back up the whole phone first: that is the way back. Nothing was changed."))
     run_checked(access, "plinius-partlinks", 120, _("Reading the partition table"))
     data_path = phone_partition("userdata")
     room = int(run_checked(access, f"blockdev --getsize64 {data_path}", 60, _("Reading the partition table")).strip())
@@ -5370,7 +5452,10 @@ def run_put_back(job, device, card, state):
 # a new GPT, abm_settings of a 41st of the card, db.conf and real.conf). The system starts with its own
 # kernel from /usr/share/plinius-boot, and its user gets the PIN before the first start.
 
-IMAGE_INDEX = "https://dl.pocketarch.eu/images/latest.json"
+# The Plinius's images are indexed by IMAGE_INDEX. Another phone's are in a folder of its own beside them,
+# IMAGE_SERVER + Profile.image_dir, with a latest.json of the same form (tools/downloads.sh of the Volla project)
+IMAGE_SERVER = "https://dl.pocketarch.eu/images/"
+IMAGE_INDEX = IMAGE_SERVER + "latest.json"
 IMAGES = os.path.join(DATA_HOME, "pocketarch-installer", "images")
 IMAGE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.img(\.zst)?")
 IMAGE_USER = "plinius"
@@ -6375,6 +6460,46 @@ def alert(parent, heading, body, responses, callback=None, appearance=None, extr
     return dialog
 
 
+class CheckCancel:
+    """For SystemImage.check from check_image: a cancel in the dialog ends the unpacking."""
+
+    def __init__(self):
+        self.cancelled = False
+
+    def check(self):
+        if self.cancelled:
+            raise Cancelled()
+
+
+def check_image(win, path, then):
+    """Checks the image at path with a dialog that shows how far it is, since unpacking a compressed one takes
+    minutes; then(image) once it is usable, else the problem is shown. A cancel closes the image."""
+    image, cancel = SystemImage(path), CheckCancel()
+    bar = Gtk.ProgressBar(show_text=True)
+    dialog = Adw.AlertDialog(heading=_("Checking the image…"), body=_(
+        "A packed image is unpacked first. That takes a few minutes."))
+    dialog.add_response("cancel", _("Cancel"))
+    dialog.set_close_response("cancel")
+    dialog.set_extra_child(bar)
+    dialog.connect("response", lambda _d, _rid: setattr(cancel, "cancelled", True))
+
+    def done(_result, error):
+        cancelled = cancel.cancelled
+        cancel.cancelled = True
+        dialog.force_close()
+        problem = "" if cancelled else error or image.problem
+        if cancelled or problem:
+            image.close()
+            if problem:
+                alert(win, _("This image cannot be installed"), str(problem), [("close", _("Close"))])
+        else:
+            then(image)
+        return False
+
+    dialog.present(win)
+    in_thread(lambda: image.check(cancel, lambda f: GLib.idle_add(bar.set_fraction, f)), done)
+
+
 def steps_group(title, description, steps):
     """PreferencesGroup with numbered steps; a step is a text or (text, suffix widget)."""
     group = Adw.PreferencesGroup(title=title, description=description)
@@ -7349,8 +7474,13 @@ class BackupCreatePage(Adw.NavigationPage):
         self.parts = parts
         if self.simple:
             group = Adw.PreferencesGroup(title=_("What is backed up"))
-            r = row(_("Everything PocketArch overwrites"), _("{size}; packed, the backup is mostly much smaller.").format(
-                size=size_text(sum(p.size for p in self.selection()))))
+            total = sum(p.size for p in self.selection())
+            r = row(_("The whole phone") if self.select == WHOLE_PHONE else _("Everything PocketArch overwrites"),
+                    _("{size}; packed, the backup is mostly much smaller.").format(size=size_text(total)))
+            # A full phone takes hours: every byte over the cable. Packed on the phone (see packed_reader), empty
+            # space takes hardly any time, so this is the most it takes
+            group.set_description(_("Takes up to {time}.").format(time=duration_text(total / BACKUP_RATE)) + " " +
+                                  _("Use a fast USB-C cable and keep the phone connected."))
             r.add_prefix(Gtk.Image(icon_name="phone-symbolic"))
             group.add(r)
             self.prefs.add(group)
@@ -7375,7 +7505,7 @@ class BackupCreatePage(Adw.NavigationPage):
 
     def selection(self):
         if self.simple:
-            return [p for p in self.parts if p.name in self.select]
+            return [p for p in self.parts if self.select == WHOLE_PHONE or p.name in self.select]
         chosen = set(self.list.selected())
         return [p for p in self.parts if p.name in chosen]
 
@@ -7737,13 +7867,14 @@ class BackupPage(Adw.NavigationPage):
 WHOLE_PHONE = "whole"
 
 
-def backup_group(win, device, names, text, empty=()):
+def backup_group(win, device, names, text, empty=(), short=False):
     """Which of names a backup of this run of the rescue system holds (see missing_backup), with the ways to
-    back up the rest: these partitions alone or the whole phone. Returns (group, missing)."""
+    back up the rest: these partitions alone or the whole phone. short: text alone, without how a backup
+    counts. Returns (group, missing)."""
     missing = missing_backup(win.backups, device, names, empty)
     pending = pending_rescue(win.config, device.serial)
     rescue_in = pending["partition"] if pending else ""
-    group = Adw.PreferencesGroup(title=_("Back up first"), description=text + " " + (_(
+    group = Adw.PreferencesGroup(title=_("Back up first"), description=text if short else text + " " + (_(
         "A backup made in this run of the rescue system counts: of these partitions alone, or of the whole phone.")
         if missing else _("A backup made in this run of the rescue system holds them.")))
     for name in names:
@@ -7972,18 +8103,7 @@ class PlacePage(Adw.NavigationPage):
                 path = dlg.open_finish(result).get_path()
             except GLib.Error:
                 return
-            self.win.toast(_("Checking the image…"))
-            image = SystemImage(path)
-
-            def done(_result, error):
-                if error or image.problem:
-                    image.close()
-                    alert(self.win, _("This image cannot be installed"), error or image.problem, [("close", _("Close"))])
-                else:
-                    self.confirm_install(image)
-                return False
-
-            in_thread(image.check, done)
+            check_image(self.win, path, self.confirm_install)
 
         dialog.open(self.win, None, chosen)
 
@@ -8732,8 +8852,9 @@ class PhonePage(FollowingPage):
         checks = Adw.PreferencesGroup(title=d.title(), description=d.mode_text())
         checks.add(check_row(_("The tools work"), "", True))
         if is_motorola(d):
-            checks.add(check_row(d.title(), _("Installing PocketArch is not ready yet; unlocking, backups and Motorola "
-                                               "firmware work already."), True))
+            if not d.profile.own_storage:
+                checks.add(check_row(d.title(), _("Installing PocketArch is not ready yet; unlocking, backups and "
+                                                   "Motorola firmware work already."), True))
         else:
             checks.add(check_row(_("This is a Volla Phone Plinius") if plinius is not False else
                                  _("This is not a Volla Phone Plinius"),
@@ -8763,6 +8884,16 @@ class PhonePage(FollowingPage):
                 self.after_layout(prefs)
 
     def add_expert(self, prefs):
+        d = self.device
+        if is_motorola(d) and d.profile.own_storage:
+            # A phone PocketArch goes inside of: the way there, and the rest behind one button, without words
+            group = Adw.PreferencesGroup()
+            group.add(button_row(_("Change or install systems"), "system-software-install-symbolic",
+                                 lambda: self.win.push(ChangePage(self.win, d)), suggested=True))
+            group.add(button_row(_("Rescue system and bootloader"), "system-reboot-symbolic",
+                                 lambda: self.win.push(RescuePage(self.win, d))))
+            prefs.add(group)
+            return
         group = Adw.PreferencesGroup(description=_(
             "Backing up and restoring works on the Backups tab. Unlocking the bootloader and Motorola firmware are "
             "under “Rescue system and bootloader”.") if is_motorola(self.device) else
@@ -8912,17 +9043,34 @@ class ChangePage(FollowingPage):
         super().__init__(win, device, _("Change systems"))
         self.starting = False
         self.status = None
+        self.download_bar = self.download_row = None
         self.render()
+
+    # The image of a phone other than the Plinius (see add_simple_install)
+
+    def image_changed(self):
+        self.render()
+
+    def image_progress(self):
+        source = self.win.image_source(self.device.profile)
+        if source:
+            show_image_progress(source, self)
 
     def step_names(self):
         return _("Start the bootloader"), _("Start the rescue system"), _("See and change the systems")
 
     def steps_text(self):
+        # A phone other than the Plinius: the steps without words (see add_own_storage)
+        if is_plinius(self.device) is False:
+            return None
         return _("Your systems stay untouched until you decide otherwise. The rescue system only runs while you "
                  "need it.")
 
     def step_rows(self, prefs, current):
-        """The three steps, the current one highlighted, so that the way stays visible."""
+        """The three steps, the current one highlighted, so that the way stays visible. Not on a phone other
+        than the Plinius: its page shows only the next step (see add_simple_install)."""
+        if is_plinius(self.device) is False:
+            return
         group = Adw.PreferencesGroup(description=self.steps_text())
         for n, name in enumerate(self.step_names()):
             r = row(name)
@@ -8956,14 +9104,17 @@ class ChangePage(FollowingPage):
     def add_bootloader(self, prefs):
         d = self.device
         if d.access and (d.mode == "adb" or d.access.root is not None):
-            group = Adw.PreferencesGroup(title=_("Start the bootloader"), description=_(
+            other = is_plinius(d) is False
+            group = Adw.PreferencesGroup(title=_("Start the bootloader"), description=None if other else _(
                 "The phone restarts into its bootloader. Nothing on it changes."))
             group.add(button_row(_("Restart into bootloader"), "system-reboot-symbolic",
                                  self.restart_bootloader, suggested=True))
             prefs.add(group)
         else:
             prefs.add(steps_group(_("Start the bootloader"), None, fastboot_steps()))
-        self.add_backup_hint(prefs)
+        # Another phone backs up in its rescue system, where the installation waits for it (see add_own_storage)
+        if is_plinius(d) is not False:
+            self.add_backup_hint(prefs)
 
     def add_backup_hint(self, prefs):
         group = Adw.PreferencesGroup(title=_("Back up first"), description=_(
@@ -8989,7 +9140,9 @@ class ChangePage(FollowingPage):
         if not partition and not memory_rescue(d):
             prefs.add(Adw.PreferencesGroup(title=_("Start the rescue system"), description=NO_MEMORY_RESCUE))
             return
-        if partition:
+        if partition and is_plinius(d) is False:
+            text = _("The rescue system stays in {name} until you are done.").format(name=partition)
+        elif partition:
             text = _("This phone's bootloader cannot start a system from memory. The rescue system is therefore "
                      "written to {name} until you are done, and the app writes the original back afterwards. It "
                      "takes the original from the update server or a file you choose, and only if it matches the "
@@ -9137,16 +9290,47 @@ class ChangePage(FollowingPage):
         d = self.device
         if not d.rescue or not d.profile or not d.profile.own_storage:
             return
+        if is_plinius(d) is False:
+            self.add_simple_install(prefs)
+            return
         pending = pending_rescue(self.win.config, d.serial)
         known = pending and re.fullmatch(r"init_boot_[ab]", pending["partition"])
         names = phone_changes(pending["partition"][len("init_boot"):]) if known else INTERNAL_CHANGES
         group, missing = backup_group(self.win, d, names, _(
             "Places on the phone itself and a system instead of Volla OS overwrite these partitions.") if card else _(
-            "A system instead of {android} overwrites these partitions.").format(android=d.profile.android))
+            "A system instead of {android} overwrites these partitions.").format(android=d.profile.android),
+            short=is_plinius(d) is False)
         prefs.add(group)
         if card:
             self.add_internal(prefs, card, not any(n in missing for n in INTERNAL_CHANGES))
         self.add_phone_install(prefs, bool(known) and not missing)
+
+    def add_simple_install(self, prefs):
+        """A phone other than the Plinius, in its rescue system: first a backup of the whole phone, then
+        PocketArch in place of its own system. No partitions, no choices."""
+        d = self.device
+        pending = pending_rescue(self.win.config, d.serial)
+        names = phone_changes(pending["partition"][len("init_boot"):]) \
+            if pending and re.fullmatch(r"init_boot_[ab]", pending["partition"]) else INTERNAL_CHANGES
+        ready = whole_backup(self.win.backups, d, names)
+        group = Adw.PreferencesGroup()
+        if ready:
+            group.add(check_row(_("The phone is backed up"), "", True))
+        else:
+            title = _("Back up the phone")
+            group.add(button_row(title + "…", "document-save-symbolic",
+                                 lambda: self.win.push(BackupCreatePage(self.win, d, select=WHOLE_PHONE, simple=title)),
+                                 suggested=True, sensitive=d.can_read))
+        # Its image from the server, downloaded meanwhile if the user wants: a backup takes a while
+        source, install = self.win.image_source(d.profile), self.on_phone_image
+        if source:
+            source.listeners[self] = self
+            group.add(phone_image_row(source, self))
+            if source.path:
+                install = lambda path=source.path: check_image(self.win, path, self.checked_phone_image)
+        group.add(button_row(_("Install PocketArch…"), "system-software-install-symbolic", install,
+                             suggested=ready, sensitive=ready))
+        prefs.add(group)
 
     def add_phone_install(self, prefs, backed_up):
         """A system instead of Volla OS, in the phone's own storage. Works without a memory card. On a phone made
@@ -9168,24 +9352,24 @@ class ChangePage(FollowingPage):
                 path = dlg.open_finish(result).get_path()
             except GLib.Error:
                 return
-            self.win.toast(_("Checking the image…"))
-            image = SystemImage(path)
-
-            def done(_result, error):
-                problem = error or image.problem or (image.phone_problem(self.device.profile) if not error else "")
-                if problem:
-                    image.close()
-                    alert(self.win, _("This image cannot be installed"), problem, [("close", _("Close"))])
-                else:
-                    self.confirm_phone_install(image)
-                return False
-
-            in_thread(image.check, done)
+            check_image(self.win, path, self.checked_phone_image)
 
         dialog.open(self.win, None, chosen)
 
+    def checked_phone_image(self, image):
+        """Whether it is made for this phone, read from the image unpacked a moment ago."""
+        problem = image.phone_problem(self.device.profile)
+        if problem:
+            image.close()
+            alert(self.win, _("This image cannot be installed"), problem, [("close", _("Close"))])
+        else:
+            self.confirm_phone_install(image)
+
     def confirm_phone_install(self, image):
         plinius, android = is_plinius(self.device), self.device.profile.android
+        if plinius is False:
+            self.confirm_simple_install(image, android)
+            return
         size = Adw.SpinRow.new_with_range(max(2, image.size / (1 << 30)), 200, 1)
         size.set_title(_("System in GiB"))
         size.set_subtitle(_("The rest of the storage is for your data."))
@@ -9238,6 +9422,30 @@ class ChangePage(FollowingPage):
                 "are.").format(android=android), _("Replace {android}").format(android=android)
         alert(self.win, title, body, [("cancel", _("Cancel")), ("go", button)], response,
               Adw.ResponseAppearance.DESTRUCTIVE, extra=group)
+
+    def confirm_simple_install(self, image, android):
+        """A phone other than the Plinius: the system gets PHONE_SYSTEM_DEFAULT (more if the image needs it),
+        the rest is for data. The backup of the whole phone was asked for before (see add_simple_install)."""
+        bytes_ = max(PHONE_SYSTEM_DEFAULT, -(-image.size // (1 << 30)) << 30)
+
+        def response(rid):
+            if rid != "go":
+                image.close()
+                return
+            problem = phone_install_problem(self.device, self.win.config, image, bytes_)
+            if problem:
+                image.close()
+                alert(self.win, _("That is not possible"), problem, [("close", _("Close"))])
+                return
+            self.run_operation(_("Installing on the phone"), "system-software-install-symbolic",
+                               lambda job: run_install_phone(job, self.device, self.win.config, image, bytes_),
+                               _("The system is installed"), _("The phone is restarting into the new system."),
+                               image.close)
+
+        alert(self.win, _("Replace {android} with {name}?").format(android=android, name=image.name),
+              _("{android} and all its data are erased.").format(android=android),
+              [("cancel", _("Cancel")), ("go", _("Replace {android}").format(android=android))], response,
+              Adw.ResponseAppearance.DESTRUCTIVE)
 
     def add_internal(self, prefs, card, backed_up):
         """Stufe 6: places in the phone's own storage."""
@@ -9383,12 +9591,13 @@ class ChangePage(FollowingPage):
             self.add_systems(prefs, d.layout["card"])
         self.add_own_storage(prefs, d.layout["card"])
         pending = pending_rescue(self.win.config, d.serial)
-        group = Adw.PreferencesGroup(title=_("When you are done"))
+        group = Adw.PreferencesGroup(title=None if is_plinius(d) is False else _("When you are done"))
         if pending:
-            group.set_description(_("The rescue system is in {name}, so the phone does not start its own system until "
-                                    "the original is written back.").format(name=pending["partition"]))
+            if is_plinius(d) is not False:
+                group.set_description(_("The rescue system is in {name}, so the phone does not start its own system "
+                                        "until the original is written back.").format(name=pending["partition"]))
             group.add(button_row(_("Write original back and restart"), "system-reboot-symbolic",
-                                 lambda: self.win.push(RescuePage(self.win, d)), suggested=True))
+                                 lambda: self.win.push(RescuePage(self.win, d)), suggested=is_plinius(d) is not False))
         else:
             group.add(button_row(_("Restart phone"), "system-reboot-symbolic",
                                  lambda: in_thread(lambda: d.access.reboot(""), lambda *_a: False)))
@@ -9838,10 +10047,12 @@ class ImageSource:
     """The image of Plinius for the guided installation, one for the whole app: the newest one on the
     server, or a file the user chose. The newest one is only looked up at the start; it is downloaded only
     when the user clicks Download (start_download), and is only checked if it is here already. Pages that
-    show it register in listeners and get image_changed() and image_progress()."""
+    show it register in listeners and get image_changed() and image_progress(). index: the server's
+    latest.json, folder: where its downloads go (see PhoneImageSource)."""
 
-    def __init__(self, win):
+    def __init__(self, win, index=None, folder=None):
         self.win = win
+        self.index, self.folder = index or IMAGE_INDEX, folder or IMAGES
         self.image, self.problems, self.checking = None, {}, False
         self.offer, self.offer_error, self.looking = None, "", True
         self.job, self.downloaded, self.download_error = None, (0, 0), ""
@@ -9852,18 +10063,18 @@ class ImageSource:
             listener.image_changed()
 
     def look(self):
-        in_thread(latest_image, self.show_offer)
+        in_thread(lambda: latest_image(self.index), self.show_offer)
 
     def show_offer(self, offer, error):
         self.looking, self.offer, self.offer_error = False, offer, error or ""
         if offer and not self.image and not self.job:
-            path = os.path.join(IMAGES, offer["name"])
+            path = os.path.join(self.folder, offer["name"])
             complete = os.path.isfile(path) and os.path.getsize(path) == offer["size"]
             if complete:
                 self.start_download()
                 return False
         if not offer and not self.image:
-            earlier = downloaded_images()
+            earlier = downloaded_images(self.folder)
             if earlier:
                 self.check_image(earlier[0])
                 return False
@@ -9885,7 +10096,7 @@ class ImageSource:
                 self.check_image(path)
             return False
 
-        in_thread(lambda: download_image(job, self.offer), done)
+        in_thread(lambda: download_image(job, self.offer, self.folder), done)
 
     def pause(self):
         """Stops the download; what came so far stays as .part, and start_download goes on from there."""
@@ -9897,7 +10108,7 @@ class ImageSource:
         if not self.offer:
             return 0
         try:
-            return os.path.getsize(os.path.join(IMAGES, self.offer["name"]) + ".part")
+            return os.path.getsize(os.path.join(self.folder, self.offer["name"]) + ".part")
         except OSError:
             return 0
 
@@ -9996,7 +10207,7 @@ def image_row(source, owner, change=False):
     if source.offer:
         r = row(source.title(), _("The download did not finish: {error}").format(error=source.download_error)
                 if source.download_error else _("{size} to download, from {host}").format(
-                    size=size_text(source.offer["size"]), host=urllib.parse.urlsplit(IMAGE_INDEX).netloc))
+                    size=size_text(source.offer["size"]), host=urllib.parse.urlsplit(source.index).netloc))
         r.add_prefix(Gtk.Image(icon_name="folder-download-symbolic"))
         download = Gtk.Button(label=_("Try again") if source.download_error else _("Download"),
                               valign=Gtk.Align.CENTER, css_classes=["suggested-action"])
@@ -10016,6 +10227,48 @@ def show_image_progress(source, owner):
         done, total = source.downloaded
         owner.download_bar.set_fraction(done / total if total else 0)
         owner.download_row.set_subtitle(_("{done} of {total}").format(done=size_text(done), total=size_text(total)))
+
+
+class PhoneImageSource(ImageSource):
+    """The newest image of a phone other than the Plinius (Profile.image_dir): from its folder on the server into
+    one of its own here, so that the images of two phones never take each other's place (prune_images). It only
+    downloads: path is the image once it is here, complete and with the checksum of the server, or a file the
+    user chose. Its install page checks it when it is installed, against the phone (check_image,
+    SystemImage.phone_problem), as it does with a file chosen there (see add_simple_install)."""
+
+    def __init__(self, win, image_dir):
+        super().__init__(win, IMAGE_SERVER + image_dir + "/latest.json", os.path.join(IMAGES, image_dir))
+        self.path = None
+
+    def check_image(self, path):
+        self.path = path
+        self.changed()
+
+    def paused(self):
+        return not self.path and super().paused()
+
+    def title(self):
+        if self.path and self.offer and os.path.basename(self.path) == self.offer["name"] and self.offer["version"]:
+            return _("PocketArch {version}").format(version=self.offer["version"])
+        if self.path:
+            return os.path.basename(self.path)
+        return super().title()
+
+
+def phone_image_row(source, owner):
+    """image_row for a PhoneImageSource: once its image is here, the row says so, with the way to another file."""
+    try:
+        size = os.path.getsize(source.path) if source.path else None
+    except OSError:
+        source.path, size = None, None
+    if size is None:
+        return image_row(source, owner)
+    owner.download_bar = owner.download_row = None
+    r = check_row(source.title(), _("{size}, ready").format(size=size_text(size)), True)
+    other = Gtk.Button(label=_("Other file…"), valign=Gtk.Align.CENTER)
+    other.connect("clicked", lambda _b: source.choose_file())
+    r.add_suffix(other)
+    return r
 
 
 class InstallPage(FollowingPage):
@@ -10109,6 +10362,15 @@ class InstallPage(FollowingPage):
             self.add_waiting(prefs)
             return
         self.starting = False
+        if is_plinius(d) is False and is_motorola(d) and d.profile.own_storage:
+            # PocketArch goes inside of it from the rescue system, on the page that leads there (see ChangePage)
+            group = Adw.PreferencesGroup(title=d.title())
+            group.add(button_row(_("Install PocketArch"), "system-software-install-symbolic",
+                                 lambda: self.win.push(ChangePage(self.win, d)), suggested=True))
+            group.add(button_row(_("Advanced…"), "preferences-system-symbolic",
+                                 lambda: self.win.push(PhonePage(self.win, d))))
+            prefs.add(group)
+            return
         if is_plinius(d) is False and is_motorola(d):
             # Known, but PocketArch has no image for it yet: what the app does for it is under Advanced
             group = Adw.PreferencesGroup(title=d.title(), description=_(
@@ -10829,11 +11091,12 @@ class Window(Adw.ApplicationWindow):
         self.listeners = {}
         # The newest image of Plinius is looked up from the start, and downloaded once the user decides
         self.images = ImageSource(self)
+        # Those of other phones, by Profile.image_dir, the first time a page of such a phone asks (image_source)
+        self.phone_images = {}
         self.download_bar = self.download_row = None
         self.toasts = Adw.ToastOverlay()
         self.nav = Adw.NavigationView()
-        self.nav.connect("popped", lambda _nav, page: (self.listeners.pop(page, None),
-                                                       self.images.listeners.pop(page, None)))
+        self.nav.connect("popped", lambda _nav, page: self.forget_page(page))
         self.toasts.set_child(self.nav)
         self.set_content(self.toasts)
         # All backups in the storage location (see refresh_backups); the phone pages pick their own
@@ -10866,6 +11129,23 @@ class Window(Adw.ApplicationWindow):
 
     def toast(self, text):
         self.toasts.add_toast(Adw.Toast(title=text, use_markup=False))
+
+    def forget_page(self, page):
+        """A page that was left gets no more updates."""
+        self.listeners.pop(page, None)
+        for source in (self.images, *self.phone_images.values()):
+            source.listeners.pop(page, None)
+
+    def image_source(self, profile):
+        """The images of a phone other than the Plinius that has a folder of them on the server (Profile.image_dir),
+        looked up the first time a page asks; None for a phone without one."""
+        if not profile or not profile.image_dir:
+            return None
+        source = self.phone_images.get(profile.image_dir)
+        if source is None:
+            source = self.phone_images[profile.image_dir] = PhoneImageSource(self, profile.image_dir)
+            source.look()
+        return source
 
     def push(self, page):
         """Push a page; pages with on_devices get device list updates while they are open."""
@@ -11190,6 +11470,10 @@ class Window(Adw.ApplicationWindow):
 class App(Adw.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+
+    def do_startup(self):
+        Adw.Application.do_startup(self)
+        remove_leftovers()
 
     def do_activate(self):
         win = self.get_active_window() or Window(self)

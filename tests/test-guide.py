@@ -529,7 +529,7 @@ check("the start of the system is told apart", app.parse_info("bootid=0f3c\n")["
 store = tmp / "backups"
 
 
-def make_backup(stamp, partitions, serial="S1", boot_id="run-1", sign=True):
+def make_backup(stamp, partitions, serial="S1", boot_id="run-1", sign=True, whole=None):
     folder = store / f"Plinius_{serial}" / stamp
     folder.mkdir(parents=True)
     entries = []
@@ -538,6 +538,8 @@ def make_backup(stamp, partitions, serial="S1", boot_id="run-1", sign=True):
         entries.append({"name": name, "size": 1, "sha256": "0" * 64, **extra})
     data = {"format": 1, "created": f"2026-11-21T{stamp}:00+01:00", "complete": True, "partitions": entries,
             "device": {"serial": serial, "boot_id": boot_id, "os_id": app.RESCUE_ID}}
+    if whole is not None:
+        data["whole"] = whole
     if sign:
         app.sign_manifest(data)
     (folder / app.MANIFEST).write_text(json.dumps(data))
@@ -575,6 +577,24 @@ make_backup("09:00", {"boot_b": {}, "vendor_boot_b": {}, "init_boot_b": {"rescue
 check("the rescue system in init_boot is no backup of it", missing() == ["init_boot_b"])
 check("making places needs userdata only", app.missing_backup(app.list_backups(str(store)), phone,
                                                               app.INTERNAL_CHANGES) == [])
+check("a duration in words: minutes, then whole hours",
+      [app.duration_text(t) for t in (10, 60, 1500, 5300, 7300, 30000)]
+      == ["1 minute", "1 minute", "25 minutes", "88 minutes", "2 hours", "8 hours"])
+# The Ultra: PocketArch only after a backup of the whole phone in this run of the rescue system
+whole = lambda device=phone: app.whole_backup(app.list_backups(str(store)), device, names)
+check("a backup of some partitions is no backup of the whole phone", not whole())
+make_backup("09:10", {"boot_b": {}, "vendor_boot_b": {}, "init_boot_b": {"rescue": True}, "userdata": {},
+                      "super": {}}, whole=True)
+check("nor one with the rescue system in place of the original", not whole())
+make_backup("09:20", {"boot_b": {}, "vendor_boot_b": {}, "init_boot_b": {"replaced": "the phone"}, "userdata": {},
+                      "super": {}}, boot_id="run-0", whole=True)
+check("nor one from an earlier start", not whole())
+make_backup("09:30", {"boot_b": {}, "vendor_boot_b": {}, "init_boot_b": {"replaced": "the phone"}, "userdata": {},
+                      "super": {}}, sign=False, whole=True)
+check("nor one this computer did not make", not whole())
+make_backup("09:40", {"boot_b": {}, "vendor_boot_b": {}, "init_boot_b": {"replaced": "the phone"}, "userdata": {},
+                      "super": {}}, whole=True)
+check("the whole phone with the original counts", whole() and not whole(later) and not whole(in_system))
 check("the language of the PC, if Plinius speaks it", app.default_language(["de_AT.UTF-8", "de_AT", "de", "C"]) == "de"
       and app.default_language(["pt_BR.UTF-8"]) == "pt" and app.default_language(["sr@latin", "C"]) == "en")
 check("every language has its keyboard", all(len(e) == 5 and e[2].endswith(".UTF-8") for e in app.SYSTEM_LANGUAGES)
@@ -1255,8 +1275,16 @@ def sync(work, done):
 
 real = (app.in_thread, app.download_image, app.SystemImage, app.alert)
 app.in_thread = sync
-downloads, checked = [], []
-app.download_image = lambda job, info: downloads.append(info["name"]) or os.path.join(app.IMAGES, info["name"])
+downloads, checked, folders = [], [], []
+
+
+def fake_download(job, info, folder=None):
+    downloads.append(info["name"])
+    folders.append(folder)
+    return os.path.join(folder or app.IMAGES, info["name"])
+
+
+app.download_image = fake_download
 
 
 class FakeSystemImage:
@@ -1319,7 +1347,7 @@ check("resuming goes on with a paused download", downloads[-1] == offer["name"] 
 os.remove(os.path.join(app.IMAGES, offer["name"]) + ".part")
 
 
-def failing(job, info):
+def failing(job, info, folder=None):
     raise RuntimeError("connection lost")
 
 
@@ -1330,6 +1358,84 @@ source.offer = offer
 source.start_download()
 check("a download that fails says why and can start again", source.download_error == "connection lost"
       and not source.job and not source.image)
+app.download_image = fake_download
+
+# The images of another phone: a folder of their own on the server and here, never mixed with the Plinius's
+ultra = app.find_profile({"codename": "ctwo"})
+check("the Ultra has a folder of images, the Plinius none: its images are in images/ itself",
+      ultra.image_dir == "ctwo" and app.find_profile({"codename": "ansuz"}).image_dir == ""
+      and app.ImageSource(None).index == app.IMAGE_INDEX == "https://dl.pocketarch.eu/images/latest.json")
+phone_source = app.PhoneImageSource(None, "ctwo")
+check("its index and folder", phone_source.index == "https://dl.pocketarch.eu/images/ctwo/latest.json"
+      and phone_source.folder == os.path.join(app.IMAGES, "ctwo"))
+ultra_offer = dict(offer, name="pocketarch-ctwo-24122026.img.zst",
+                   url="https://dl.pocketarch.eu/images/ctwo/pocketarch-ctwo-24122026.img.zst")
+ultra_file = os.path.join(phone_source.folder, ultra_offer["name"])
+os.makedirs(phone_source.folder, exist_ok=True)
+with open(ultra_file + ".part", "wb") as f:
+    f.write(b"x" * 3)
+paused_before = phone_source.offer = ultra_offer
+check("a stopped download of the phone's image is paused, in its own folder",
+      phone_source.paused() and phone_source.part_size() == 3)
+os.remove(ultra_file + ".part")
+with open(ultra_file, "wb") as f:
+    f.write(b"x" * ultra_offer["size"])
+listener, checks_before = Listener(), len(checked)
+phone_source.listeners["page"] = listener
+phone_source.show_offer(ultra_offer, None)
+check("downloaded before, it is taken from its own folder and only checked when it is installed",
+      folders[-1] == phone_source.folder and phone_source.path == ultra_file and not phone_source.image
+      and len(checked) == checks_before and listener.changes == 2)
+check("then it is named by its version and not paused",
+      phone_source.title() == "PocketArch 2026.11.25" and not phone_source.paused())
+phone_source.check_image("/home/user/own.img")
+check("a file of one's own by its name", phone_source.title() == "own.img" and listener.changes == 3)
+phone_source.path = None
+check("nothing here yet: the offer's name", phone_source.title() == "PocketArch 2026.11.25")
+# The server offers nothing: an image downloaded earlier for this phone, never one of the Plinius
+with open(os.path.join(app.IMAGES, "plinius-arch-01122026.img.zst"), "wb") as f:
+    f.write(b"plinius")
+nothing = app.PhoneImageSource(None, "ctwo")
+nothing.show_offer(None, "offline")
+check("without an offer it takes the phone's own earlier image", nothing.path == ultra_file
+      and nothing.offer_error == "offline")
+os.remove(os.path.join(app.IMAGES, "plinius-arch-01122026.img.zst"))
+os.remove(ultra_file)
+# The window looks up a phone's images once, the first time a page of that phone asks
+looked = []
+real_latest, app.latest_image = app.latest_image, lambda index: looked.append(index)
+fake_win = types.SimpleNamespace(phone_images={})
+first = app.Window.image_source(fake_win, ultra)
+check("a phone's images are looked up once, the first time its page asks",
+      first is app.Window.image_source(fake_win, ultra) and looked == [first.index] and first.path is None
+      and app.Window.image_source(fake_win, app.find_profile({"codename": "ansuz"})) is None
+      and app.Window.image_source(fake_win, None) is None)
+app.latest_image = real_latest
+fake_win.images, fake_win.listeners = app.ImageSource(None), {"page": 1}
+fake_win.images.listeners["page"] = first.listeners["page"] = 1
+app.Window.forget_page(fake_win, "page")
+check("a page that was left gets no more updates from any of them",
+      not fake_win.listeners and not fake_win.images.listeners and not first.listeners)
+# The image chosen or downloaded for the phone: installed only if it is made for it
+confirmed, alerts, closed = [], [], []
+real_alert, app.alert = app.alert, lambda win, heading, body, responses, *a, **k: alerts.append(body)
+chooser = types.SimpleNamespace(device=types.SimpleNamespace(profile=ultra), win=None,
+                                confirm_phone_install=confirmed.append)
+good = types.SimpleNamespace(phone_problem=lambda profile: "", close=lambda: closed.append("good"))
+bad = types.SimpleNamespace(phone_problem=lambda profile: "made for another phone", close=lambda: closed.append("bad"))
+app.ChangePage.checked_phone_image(chooser, good)
+app.ChangePage.checked_phone_image(chooser, bad)
+app.alert = real_alert
+check("an image for the phone goes on to the question, one for another is closed with the reason",
+      confirmed == [good] and alerts == ["made for another phone"] and closed == ["bad"])
+rendered = []
+page_stub = types.SimpleNamespace(render=lambda: rendered.append(True), device=types.SimpleNamespace(profile=ultra),
+                                  win=types.SimpleNamespace(image_source=lambda profile: first), download_bar=None)
+app.ChangePage.image_changed(page_stub)
+app.ChangePage.image_progress(page_stub)
+page_stub.win.image_source = lambda profile: None
+app.ChangePage.image_progress(page_stub)
+check("the page is drawn anew when the image changes, its bar only moves", rendered == [True])
 app.in_thread, app.download_image, app.SystemImage, app.alert = real
 app.card_image_problem = real_card_problem
 
@@ -2895,36 +3001,118 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
     in_android = app.Device("adb:ultra", "adb", WayBackAccess(), {"serial": "ZY1", "model": "motorola edge 50 ultra",
                                                                   "codename": "ctwo", "verified_boot": "orange"})
     shown = texts(app.InstallPage(win, in_android))
-    check("the installation names the Ultra and leads to Advanced, no Plinius words",
-          {"Motorola Edge 50 Ultra", "Advanced…"} <= shown and "This is not a Volla Phone Plinius" not in shown
-          and any("cannot be installed on this phone yet" in t for t in shown))
-    pages.clear()
-    find(app.InstallPage(win, in_android), app.Adw.ButtonRow, "Advanced…").emit("activated")
-    check("its button opens the phone's page", isinstance(pages.pop(), app.PhonePage))
-    shown = texts(app.PhonePage(win, in_android))
-    check("the phone's page: the Ultra, its unlocked bootloader, the way to unlocking and firmware",
-          {"Motorola Edge 50 Ultra", "The bootloader is unlocked", "Rescue system and bootloader"} <= shown
+    check("the installation names the Ultra and leads to installing it, Advanced besides, no further words",
+          {"Motorola Edge 50 Ultra", "Install PocketArch", "Advanced…"} <= shown
           and "This is not a Volla Phone Plinius" not in shown
-          and any("Motorola firmware" in t for t in shown))
+          and not any("cannot be installed" in t or "Motorola firmware" in t for t in shown))
+    pages.clear()
+    find(app.InstallPage(win, in_android), app.Adw.ButtonRow, "Install PocketArch").emit("activated")
+    check("installing opens the way through the rescue system", isinstance(pages.pop(), app.ChangePage))
+    find(app.InstallPage(win, in_android), app.Adw.ButtonRow, "Advanced…").emit("activated")
+    check("Advanced opens the phone's page", isinstance(pages.pop(), app.PhonePage))
+    phone_page = app.PhonePage(win, in_android)
+    shown = texts(phone_page)
+    check("the phone's page: the Ultra, its unlocked bootloader, the way to its systems and the rescue system",
+          {"Motorola Edge 50 Ultra", "The bootloader is unlocked", "Change or install systems",
+           "Rescue system and bootloader"} <= shown
+          and "This is not a Volla Phone Plinius" not in shown
+          and not any("not ready yet" in t or "Motorola firmware" in t for t in shown))
+    find(phone_page, app.Adw.ButtonRow, "Change or install systems").emit("activated")
+    check("its first button leads there too", isinstance(pages.pop(), app.ChangePage))
+    # The way there in as few words as possible: no backup before the rescue system, which waits for one
+    shown = texts(app.ChangePage(win, in_android))
+    check("in Android: the steps and the restart, without explanations and without a backup yet",
+          {"Start the bootloader", "Restart into bootloader"} <= shown and "Back up first" not in shown
+          and not any("untouched" in t or "Nothing on it changes" in t for t in shown))
+    in_bootloader = app.Device("fastboot:ZY1", "fastboot", MotoAccess("yes"),
+                               {"codename": "ctwo", "serial": "ZY1", "slot": "a"})
+    shown = texts(app.ChangePage(win, in_bootloader))
+    check("in the bootloader: one sentence on where the rescue system stays",
+          "The rescue system stays in init_boot_a until you are done." in shown and "Start rescue system" in shown
+          and not any("update server" in t or "cannot start a system from memory" in t for t in shown))
     flx = app.Device("adb:flx", "adb", WayBackAccess(), {"serial": "F1", "compatible": "furilabs,flx1"})
     check("another phone keeps the old words", "This is not a Volla Phone Plinius" in texts(app.InstallPage(win, flx)))
     # In its rescue system: a system instead of Android, in words without Volla OS and the memory card
     ultra_rescue = app.Device("ssh:ultra", "ssh", WayBackAccess(), {"serial": "ZY1", "os_id": app.RESCUE_ID,
                                                                     "slot": "a", "codename": "ctwo"})
-    stub = types.SimpleNamespace(device=ultra_rescue, win=types.SimpleNamespace(
-        config={"rescue_in": {"ZY1": {"partition": "init_boot_a"}}}, backups=[], push=pages.append))
+    ultra_rescue.info["boot_id"] = "run-u"
+    class PageStub(types.SimpleNamespace):
+        """A page as the image's listener, which keys pages by identity"""
+        __hash__ = object.__hash__
+
+    stub = PageStub(device=ultra_rescue, win=types.SimpleNamespace(
+        config={"rescue_in": {"ZY1": {"partition": "init_boot_a"}}, "backup_dir": str(store)}, backups=[],
+        push=pages.append, scanner=scanner, image_source=lambda profile: None))
     stub.add_internal, stub.on_phone_image = lambda *a: check("no places without a memory card", False), lambda: None
-    stub.add_phone_install = lambda prefs, backed_up: app.ChangePage.add_phone_install(stub, prefs, backed_up)
+    stub.add_simple_install = lambda prefs: app.ChangePage.add_simple_install(stub, prefs)
     prefs = app.Adw.PreferencesPage()
     app.ChangePage.add_own_storage(stub, prefs, None)
     shown = texts(prefs)
-    check("the Ultra's rescue system offers a system inside the phone once its partitions are backed up",
-          "Install on the phone itself" in shown
-          and "Replaces Android with a system from an image file. All data of Android is erased." in shown
-          and any(t.startswith("A system instead of Android overwrites these partitions.") for t in shown)
-          and {"boot_a", "vendor_boot_a", "init_boot_a", "userdata"} <= shown
-          and not any("Volla OS" in t or "memory card" in t for t in shown)
-          and not find(prefs, app.Adw.ButtonRow, "Choose image…").get_sensitive())
+    check("the Ultra's rescue system: back up the phone, then install, no partitions and no further words",
+          shown == {"Back up the phone…", "Install PocketArch…"}
+          and find(prefs, app.Adw.ButtonRow, "Back up the phone…").get_sensitive()
+          and not find(prefs, app.Adw.ButtonRow, "Install PocketArch…").get_sensitive())
+    # The page reads the partitions later, in a thread of its own; here they are given below
+    app.in_thread = lambda work, done: None
+    find(prefs, app.Adw.ButtonRow, "Back up the phone…").emit("activated")
+    app.in_thread = sync
+    backup_page = pages.pop()
+    check("its backup is of the whole phone, in words for everybody",
+          isinstance(backup_page, app.BackupCreatePage) and backup_page.select == app.WHOLE_PHONE
+          and backup_page.simple == "Back up the phone")
+    backup_page.show_parts([types.SimpleNamespace(name="boot_a", size=100 << 20),
+                            types.SimpleNamespace(name="super", size=26616004608),
+                            types.SimpleNamespace(name="userdata", size=994047930368)], None)
+    shown = texts(backup_page)
+    check("the whole phone is every partition", len(backup_page.selection()) == 3 and "The whole phone" in shown)
+    check("it says how long it takes and that the cable matters",
+          "Takes up to 2 hours. Use a fast USB-C cable and keep the phone connected." in shown)
+    folder = make_backup("10:00", {"boot_a": {}, "vendor_boot_a": {}, "init_boot_a": {"replaced": "the phone"},
+                                   "userdata": {}, "super": {}}, serial="ZY1", boot_id="run-u", whole=True)
+    stub.win.backups = app.list_backups(str(store))
+    prefs = app.Adw.PreferencesPage()
+    app.ChangePage.add_own_storage(stub, prefs, None)
+    check("backed up, PocketArch can be installed", texts(prefs) == {"The phone is backed up", "Install PocketArch…"}
+          and find(prefs, app.Adw.ButtonRow, "Install PocketArch…").get_sensitive())
+    # Its image from its own folder on the server, to download while the backup runs
+    ultra_images = app.PhoneImageSource(None, "ctwo")
+    ultra_images.show_offer({"version": "2026.12.24", "name": "pocketarch-ctwo-24122026.img.zst", "size": 7,
+                             "sha256": "0" * 64,
+                             "url": "https://dl.pocketarch.eu/images/ctwo/pocketarch-ctwo-24122026.img.zst"}, None)
+    stub.win.image_source = lambda profile: ultra_images if profile.image_dir == "ctwo" else None
+    chosen = []
+    stub.on_phone_image, stub.checked_phone_image = lambda: chosen.append("file"), lambda image: None
+    stub.image_changed = stub.image_progress = lambda: None
+    prefs = app.Adw.PreferencesPage()
+    app.ChangePage.add_own_storage(stub, prefs, None)
+    shown = texts(prefs)
+    check("the Ultra's image is offered beside the backup, from its own folder",
+          {"The phone is backed up", "PocketArch 2026.12.24", "7 bytes to download, from dl.pocketarch.eu",
+           "Download", "Install PocketArch…"} <= shown and stub in ultra_images.listeners)
+    find(prefs, app.Adw.ButtonRow, "Install PocketArch…").emit("activated")
+    check("not downloaded, installing asks for a file as before", chosen == ["file"])
+    os.makedirs(ultra_images.folder, exist_ok=True)
+    downloaded = os.path.join(ultra_images.folder, "pocketarch-ctwo-24122026.img.zst")
+    with open(downloaded, "wb") as f:
+        f.write(b"x" * 7)
+    ultra_images.check_image(downloaded)
+    checks = []
+    real_check_image, app.check_image = app.check_image, lambda win, path, then: checks.append((path, then))
+    prefs = app.Adw.PreferencesPage()
+    app.ChangePage.add_own_storage(stub, prefs, None)
+    shown = texts(prefs)
+    check("downloaded, the image is ready", {"PocketArch 2026.12.24", "7 bytes, ready", "Other file…"} <= shown
+          and "Download" not in shown)
+    find(prefs, app.Adw.ButtonRow, "Install PocketArch…").emit("activated")
+    check("installing checks the downloaded image against the phone",
+          checks == [(downloaded, stub.checked_phone_image)] and chosen == ["file"])
+    app.check_image = real_check_image
+    os.remove(downloaded)
+    prefs = app.Adw.PreferencesPage()
+    app.ChangePage.add_own_storage(stub, prefs, None)
+    check("an image that is gone is offered for download again",
+          "Download" in texts(prefs) and ultra_images.path is None)
+    shutil.rmtree(folder)
     app.in_thread = real_thread
 else:
     print("  skipped: the pages of the Ultra (no gtk4-broadwayd)")
@@ -2975,8 +3163,72 @@ if shutil.which("mkfs.ext4"):
           "made for another phone (nophone)" in made_image("unknown", "nophone").phone_problem(plinius))
     check("a strange name in it is refused", made_image("strange", "../ctwo;reboot").problem
           == "This image names no valid phone it is made for.")
+    # A packed image: unpacked into the cache with its progress, and gone again once closed
+    packed = tmp / "made-ctwo.img.zst"
+    with open(tmp / "made-ctwo.img", "rb") as src, app.zstd.open(packed, "wb") as dst:
+        dst.write(src.read())
+    image, fractions = app.SystemImage(str(packed)), []
+    image.check(progress=fractions.append)
+    unpacked = image.temporary
+    check("a packed image is unpacked with its progress, up to all of it",
+          image.problem == "" and image.made_for == "ctwo" and fractions and fractions == sorted(fractions)
+          and fractions[-1] == 1.0 and os.path.isfile(unpacked))
+    image.close()
+    check("closed, its unpacked copy is gone", not os.path.exists(unpacked))
+    cancel = app.CheckCancel()
+    cancel.cancelled = True
+    image = app.SystemImage(str(packed))
+    try:
+        image.check(cancel)
+        check("a cancel ends the unpacking", False)
+    except app.Cancelled:
+        check("a cancel ends the unpacking", True)
+    image.close()
 else:
     print("  skipped: images for a phone (no mkfs.ext4)")
+
+# What an earlier run left in the cache when it ended in the middle goes at the start, nothing else
+os.makedirs(app.CACHE, exist_ok=True)
+for name in ("tmpab12.img", "tmpcd34.img.zst", "rescue-init_boot.img", "original.img"):
+    pathlib.Path(app.CACHE, name).write_bytes(b"x")
+os.symlink(pathlib.Path(app.CACHE, "original.img"), pathlib.Path(app.CACHE, "tmplink.img"))
+app.remove_leftovers()
+check("leftover unpacked images and copies go at the start, the rescue image, others and links stay",
+      sorted(os.listdir(app.CACHE)) == sorted(n for n in os.listdir(app.CACHE) if not n.startswith("tmp")) + ["tmplink.img"]
+      and not os.path.exists(pathlib.Path(app.CACHE, "tmpab12.img"))
+      and not os.path.exists(pathlib.Path(app.CACHE, "tmpcd34.img.zst"))
+      and os.path.exists(pathlib.Path(app.CACHE, "rescue-init_boot.img")))
+
+
+# A backup packed on the phone (zstd in the rescue system): here the "phone" is this computer's shell
+if shutil.which("zstd") and shutil.which("sh"):
+    local = app.SshAccess("192.0.2.1", "root", link="test0")
+    local.root = ""
+    local.command = lambda remote: ["sh", "-c", remote]
+    check("this shell packs", local.packs() and local.packs())
+    disk = tmp / "packed-disk.img"
+    data = b"\0" * (3 << 20) + b"phone data" + b"\0" * 4096
+    disk.write_bytes(data + b"beyond")
+    proc = local.packed_reader(str(disk), len(data))
+    got = proc.stdout.read()
+    check("packed on the phone, unpacked here: exactly the bytes asked for", got == data and proc.wait() == 0)
+    proc = local.packed_reader(str(tmp / "no-such-partition"), len(data))
+    check("a partition that cannot be read ends with an error, not with an empty image",
+          proc.stdout.read() == b"" and proc.wait() != 0 and b"no-such-partition" in proc.stderr.read())
+    broken = app.SshAccess("192.0.2.1", "root", link="test0")
+    broken.root, broken.command = "", lambda remote: ["sh", "-c", "printf 'not zstd at all'"]
+    proc = broken.packed_reader(str(disk), len(data))
+    try:
+        proc.stdout.read()
+        check("a damaged stream is noticed", False)
+    except (EOFError, app.zstd.ZstdError):
+        check("a damaged stream is noticed", True)
+    proc.wait()
+    none = app.SshAccess("192.0.2.1", "root", link="test0")
+    none.command = lambda remote: ["sh", "-c", "exit 1"]
+    check("a phone without zstd is read as before", not none.packs())
+else:
+    print("  skipped: packed backups (no zstd)")
 
 
 print("All guide checks passed")

@@ -43,15 +43,16 @@ ns_run '
 	chroot_mounts "$r"
 	# -Syu: dropbear and the glibc copied along must be from the same state
 	in_chroot "$r" pacman -Syu --noconfirm --needed busybox dropbear cpio gcc terminus-font e2fsprogs gptfdisk \
-		cryptsetup device-mapper >/dev/null
+		cryptsetup device-mapper zstd >/dev/null
 
 	# Real directories instead of symlinks (/lib -> usr/lib): the vendor ramdisk brings a real
 	# /lib/modules, and a symlink could not be laid over it when unpacking.
 	t=$r/tmp/rescue
 	mkdir -p "$t"/{bin,lib,usr/lib,usr/share/plinius-rescue,etc,root,proc,sys,dev,tmp,run}
 	cp "$r/usr/bin/busybox" "$t/bin/"
-	# Dynamically linked, their libraries are copied below
-	bins="dropbear e2fsck resize2fs mke2fs tune2fs dumpe2fs sgdisk"
+	# Dynamically linked, their libraries are copied below. zstd packs a backup on the phone, on all
+	# cores: empty space then costs next to nothing on the cable (see packed_reader in the app)
+	bins="dropbear e2fsck resize2fs mke2fs tune2fs dumpe2fs sgdisk zstd"
 	for b in $bins; do
 		cp "$r/usr/bin/$b" "$t/bin/"
 	done
@@ -109,6 +110,8 @@ ns_run '
 	done
 	chroot "$t" /bin/dropbear -V 2>&1 | grep -q "^Dropbear" ||
 		{ echo "dropbear does not start in the rescue system" >&2; exit 1; }
+	printf "packed\n" | chroot "$t" /bin/zstd -1 -T0 -q -c | chroot "$t" /bin/zstd -dc | grep -qx packed ||
+		{ echo "zstd does not pack and unpack in the rescue system" >&2; exit 1; }
 
 	# newc cpio owned by root and sorted, compressed as LZ4 legacy like the vendor ramdisk. The
 	# bootloader puts the vendor ramdisk directly in front of this one, and the kernel cannot find
