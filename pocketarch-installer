@@ -198,7 +198,7 @@ if zstd is None:
 APP_ID = "eu.pocketarch.Installer"
 # A proper name, not translated
 APP_NAME = "PocketArch Installer"
-VERSION = "0.56"
+VERSION = "0.57"
 HERE = os.path.dirname(os.path.realpath(__file__))
 # Data lies next to the bin folder: /usr/share for the package, ~/.local/share after install.sh,
 # /app/share in the Flatpak
@@ -1363,8 +1363,9 @@ def parse_card(out):
 # Runs in the rescue system after plinius-partlinks, as root, and changes nothing: what the phone's own
 # storage holds. vbmeta keeps saying Volla OS whatever was installed later, so the app looks into userdata,
 # mounted read-only (ext4 without journal replay, or f2fs as Android has it): a rootfs.img there is a Linux
-# system (one of this app, or another port), with its os-release read from it the same way; user-data and
-# system-data are Ubuntu Touch; app, data, media and misc are Android. Output: key=value lines.
+# system (one of this app, or another port), with its os-release read from it the same way, and PocketArch
+# when it names the phone it is made for (usr/share/plinius-boot/device, every image of mkimage.sh has it);
+# user-data and system-data are Ubuntu Touch; app, data, media and misc are Android. Output: key=value lines.
 PHONE_SYSTEM_SCRIPT = r"""
 d=/dev/disk/by-partlabel/userdata
 [ -b "$d" ] || exit 0
@@ -1386,6 +1387,7 @@ if [ -f "$m/rootfs.img" ] && i=$(mktemp -d /tmp/plinius-rootfs.XXXXXX); then
 			break
 		done
 		[ -f "$i/etc/system-image/channel.ini" ] && echo channel=yes
+		[ -f "$i/usr/share/plinius-boot/device" ] && echo pocketarch=yes
 		umount "$i"
 	fi
 	rmdir "$i"
@@ -1410,7 +1412,7 @@ def phone_system(out, android, own=False):
             has.add(value)
         else:
             kv[key] = value
-    linux = kv.get("PRETTY_NAME") or kv.get("NAME") or ""
+    linux = "PocketArch" if kv.get("pocketarch") else kv.get("PRETTY_NAME") or kv.get("NAME") or ""
     if own and ("rootfs.img" in has or kv.get("fs") == "luks"):
         return {"kind": "plinius", "name": linux or "PocketArch"}
     if kv.get("channel") or "ubuntu.img" in has or {"user-data", "system-data"} & has:
@@ -3797,8 +3799,10 @@ PHONE_MOUNT = "/run/plinius-phone"
 # An image with the optional encryption of the Volla project (plinius-crypt; its ramdisks in PHONE_BOOT_DIR
 # carry the password prompt): the request "fresh" on the new data partition makes the phone ask once at its
 # first start whether to encrypt, and then encrypt only the part in use, the device holding nothing else.
-# Declining there is final; later the phone's Settings offer it (Device Security).
-PHONE_CRYPT_MARK = "usr/lib/plinius-crypt/halium-rebuild"
+# Declining there is final; later the phone's Settings offer it (Device Security). The mark is the prompt's
+# parts the image keeps as the ones its ramdisks hold: an image with plinius-crypt but a ramdisk without the
+# prompt (the first ones for a phone that starts from its own firmware) gets no request nobody would answer.
+PHONE_CRYPT_MARK = "var/lib/plinius-crypt/halium/confirmed/programs.zst"
 # Such an image whose kernel package also looks after a system that names only its data partition (datapart=,
 # plinius-kernel of the Volla project): on the card its system goes there as rootfs.img as well, as inside the
 # phone, so that the encryption covers the whole system and not only the personal files. On a system partition
@@ -4865,6 +4869,28 @@ def backup_first(names):
     return _("Back up {names} first: that is the way back. Nothing was changed.").format(names=", ".join(names))
 
 
+def install_backup_problem(backups, device, names, empty=()):
+    """Why putting a system in place of the one inside the phone still waits for a backup, or "": one of the
+    partitions it overwrites (names, see missing_backup), and on a phone other than the Plinius one of the whole
+    phone, its way back. Neither when that is PocketArch of this app (see backup_needed): the way back is the
+    backup made before it was installed, and a new one would hold PocketArch instead."""
+    if not backup_needed(device):
+        return ""
+    missing = missing_backup(backups, device, names, empty)
+    if missing:
+        return backup_first(missing)
+    if is_plinius(device) is False and not whole_backup(backups, device):
+        return _("Back up the whole phone first: that is the way back. Nothing was changed.")
+    return ""
+
+
+def inside_name(device):
+    """The system inside the phone, for the user: the one found in its user data (see phone_system), else its
+    Android."""
+    inside = (getattr(device, "layout", None) or {}).get("phone") or {}
+    return inside.get("name") if inside.get("kind") != "unknown" and inside.get("name") else device.profile.android
+
+
 def phone_install_problem(device, config, image, system_size):
     """Why this system cannot be installed on the phone itself now, or ""."""
     if not device.rescue:
@@ -5020,12 +5046,9 @@ def run_install_phone(job, device, config, image, system_size, restart=True, pin
         raise Failed(problem)
     check_identity(device)
     suffix = pending_rescue(config, serial)["partition"][len("init_boot"):]
-    missing = missing_backup(list_backups(backup_dir(config)), device, phone_changes(suffix), empty) \
-        if backup_needed(device) else []
-    if missing:
-        raise Failed(backup_first(missing))
-    if is_plinius(device) is False and not whole_backup(list_backups(backup_dir(config)), device):
-        raise Failed(_("Back up the whole phone first: that is the way back. Nothing was changed."))
+    problem = install_backup_problem(list_backups(backup_dir(config)), device, phone_changes(suffix), empty)
+    if problem:
+        raise Failed(problem)
     run_checked(access, "plinius-partlinks", 120, _("Reading the partition table"))
     data_path = phone_partition("userdata")
     room = int(run_checked(access, f"blockdev --getsize64 {data_path}", 60, _("Reading the partition table")).strip())
@@ -6513,6 +6536,17 @@ def steps_group(title, description, steps):
     return group
 
 
+def not_found_steps():
+    """How to start the bootloader of a phone the app does not find, without knowing which one it is: the
+    Plinius shows a menu with “fastboot” in it, the Motorola Edge 50 Ultra is in fastboot with its menu."""
+    return (
+        _("Turn the phone off completely."),
+        _("Press and hold Volume down and Power at the same time until a menu appears."),
+        _("If the menu offers “fastboot”, select it with Volume down and confirm with Power."),
+        _("The phone appears here by itself after a few seconds."),
+    )
+
+
 def fastboot_steps():
     """How to start the bootloader of the Plinius (from the UBports installer, checked on the phone)."""
     return (
@@ -7960,11 +7994,26 @@ def motorola_unlock_steps():
 def add_layout_groups(prefs, device, layout):
     """What is installed where, in plain terms: the phone's storage and the memory card."""
     group = phone_group = Adw.PreferencesGroup(title=_("On the phone"))
+    # A system of its own in the user data (see phone_system) starts from the active slot. The vbmeta images keep
+    # describing that slot's Android, which is only what it runs on: its drivers, through Halium.
+    inside = layout.get("phone") or {}
+    own = inside.get("kind") in ("plinius", "linux", "ubuntu")
+    inside_name = inside.get("name") or _("A Linux system")
+    patch = lambda s: _("security patch {date}").format(date=s["patch"]) if s.get("patch") else ""
+    if own and not any(s.get("active") for s in layout["android"]):
+        r = row(inside_name, _("in the user data"))
+        r.add_prefix(Gtk.Image(icon_name="phone-symbolic"))
+        group.add(r)
     for s in layout["android"]:
-        r = row(s["name"], " · ".join(x for x in (system_place(s), f"Android {s['android']}" if s.get("android") else "",
-                                                  _("build {number}").format(number=s["build"]) if s.get("build") else "",
-                                                  _("security patch {date}").format(date=s["patch"]) if s.get("patch") else "")
-                                      if x))
+        if own and s.get("active"):
+            r = row(inside_name, " · ".join(x for x in (
+                system_place(s), _("in the user data"),
+                _("drivers of Android {version}").format(version=s["android"]) if s.get("android") else "", patch(s))
+                if x))
+        else:
+            r = row(s["name"], " · ".join(x for x in (
+                system_place(s), f"Android {s['android']}" if s.get("android") else "",
+                _("build {number}").format(number=s["build"]) if s.get("build") else "", patch(s)) if x))
         r.add_prefix(Gtk.Image(icon_name="phone-symbolic"))
         group.add(r)
     if not layout["android"]:
@@ -9312,11 +9361,21 @@ class ChangePage(FollowingPage):
         pending = pending_rescue(self.win.config, d.serial)
         names = phone_changes(pending["partition"][len("init_boot"):]) \
             if pending and re.fullmatch(r"init_boot_[ab]", pending["partition"]) else INTERNAL_CHANGES
-        ready = whole_backup(self.win.backups, d, names)
+        ready = not install_backup_problem(self.win.backups, d, names)
         group = Adw.PreferencesGroup()
-        if ready:
+        system = inside_name(d)
+        if not backup_needed(d):
+            # PocketArch of this app: no backup of it, which would bring back PocketArch, not Android
+            group.add(check_row(_("{system} of this app is in the phone").format(system=system), _(
+                "Installing replaces it and erases its data. The way back to {android} is the backup of the whole "
+                "phone made before it was installed.").format(android=d.profile.android), True))
+        elif ready:
             group.add(check_row(_("The phone is backed up"), "", True))
         else:
+            # Why Install waits, where the user looks: above the button that makes it possible
+            group.add(check_row(_("The phone is not backed up yet"), _(
+                "Installing PocketArch replaces {system} and erases all of its data, so it waits for a backup of "
+                "the whole phone: that backup brings {system} back.").format(system=system), False))
             title = _("Back up the phone")
             group.add(button_row(title + "…", "document-save-symbolic",
                                  lambda: self.win.push(BackupCreatePage(self.win, d, select=WHOLE_PHONE, simple=title)),
@@ -9368,7 +9427,7 @@ class ChangePage(FollowingPage):
     def confirm_phone_install(self, image):
         plinius, android = is_plinius(self.device), self.device.profile.android
         if plinius is False:
-            self.confirm_simple_install(image, android)
+            self.confirm_simple_install(image, inside_name(self.device))
             return
         size = Adw.SpinRow.new_with_range(max(2, image.size / (1 << 30)), 200, 1)
         size.set_title(_("System in GiB"))
@@ -9425,7 +9484,8 @@ class ChangePage(FollowingPage):
 
     def confirm_simple_install(self, image, android):
         """A phone other than the Plinius: the system gets PHONE_SYSTEM_DEFAULT (more if the image needs it),
-        the rest is for data. The backup of the whole phone was asked for before (see add_simple_install)."""
+        the rest is for data. The backup of the whole phone was asked for before (see add_simple_install).
+        android: what is replaced, its Android or the system found in its user data (see inside_name)."""
         bytes_ = max(PHONE_SYSTEM_DEFAULT, -(-image.size // (1 << 30)) << 30)
 
         def response(rid):
@@ -11177,8 +11237,8 @@ class Window(Adw.ApplicationWindow):
         box.append(self.connected_holder)
         status = Adw.StatusPage(icon_name="phone-symbolic", title=_("Connect the phone"), vexpand=True,
                                 description=GLib.markup_escape_text(_(
-                                    "Connect the Volla Phone Plinius to this computer with a USB-C cable. The app "
-                                    "finds it by itself.")))
+                                    "Connect the phone to this computer with a USB-C cable. The app finds it by "
+                                    "itself.")))
         status.set_child(Adw.Clamp(maximum_size=560, child=box))
         start = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         start.append(StepBar(CONNECT))
@@ -11255,6 +11315,10 @@ class Window(Adw.ApplicationWindow):
             usb.add_row(r)
         how.add(usb)
         box.append(how)
+        # A phone with PocketArch, or one without USB debugging, may show itself to the app only in its
+        # bootloader. Right on the page, not behind a button: the app cannot do this step itself
+        box.append(steps_group(_("Phone not found?"), _(
+            "Start its bootloader (fastboot), where the app finds every phone."), not_found_steps()))
         searching = Gtk.Box(halign=Gtk.Align.CENTER, spacing=8)
         searching.append(Adw.Spinner())
         searching.append(Gtk.Label(label=_("Waiting for the phone…"), css_classes=["dim-label"]))

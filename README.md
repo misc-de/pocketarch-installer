@@ -24,10 +24,11 @@ per step; what is not needed right away is folded away. The download starts only
 come while the phone is checked: the bar shows its progress under its step, and ticks it when it is done
 before the check.
 
-1. **Connect:** the start page asks for the cable and nothing else; how to turn on the developer options,
-   "OEM unlocking" and "USB debugging" is folded under it. Meanwhile the app looks up the newest image from
-   `https://dl.pocketarch.eu/images/latest.json` (name, https link on the same server, size, SHA-256), shown
-   from step 2 on. A phone that turns up opens step 2 by itself. Connected phones are listed with what to do
+1. **Connect:** the start page asks for the cable; how to turn on the developer options, "OEM unlocking" and
+   "USB debugging" is folded under it, and below it "Phone not found?" says how to start the bootloader (off,
+   then Volume down and Power, "fastboot" if the menu offers it), where the app finds every phone. Meanwhile
+   the app looks up the newest image from `https://dl.pocketarch.eu/images/latest.json` (name, https link on
+   the same server, size, SHA-256), shown from step 2 on. A phone that turns up opens step 2 by itself. Connected phones are listed with what to do
    (a phone in the USB network whose system needs a login says so, with the button; a phone with PocketArch
    comes with the steps to its bootloader, where the app starts its rescue system). The phones known from
    earlier that are not connected are under **Earlier phones and backups…** in the menu.
@@ -81,9 +82,10 @@ before the check.
 On the card PocketArch starts with its own kernel and ramdisk from `/usr/share/plinius-boot` in the image, copied
 to `abm_settings/plinius/`, never with the kernel of another system. The entry is called **Arch Linux**, or
 **Arch Linux (SD)** (then with a number) when another entry of the menu has that name. An image with
-plinius-crypt gets the request `fresh` and the language of the prompt on its new data partition, as inside
-the phone: the ramdisk asks once at the first start whether to encrypt it. If its kernel package also looks
-after a system that names only its data partition (`usr/lib/plinius/kernel/card-data-system`), the system
+plinius-crypt whose ramdisks carry the prompt (`var/lib/plinius-crypt/halium/confirmed/programs.zst`) gets the
+request `fresh` and the language of the prompt on its new data partition, as inside the phone: the ramdisk
+asks once at the first start whether to encrypt it. If its kernel package also looks after a system that
+names only its data partition (`usr/lib/plinius/kernel/card-data-system`), the system
 goes there as `rootfs.img` with the Android image beside it, as inside the phone, so that the encryption
 covers the whole system and not only the personal files; the entry names only `datapart=`, and the system
 partition of the place stays empty and keeps only 64 MiB, which keeps the pair for `xpart`: on a new place
@@ -221,6 +223,10 @@ and bootloader". What its pages do, as the phone behaved:
   `sdf`, one of them with `userdata`).
 - **A system inside the phone:** in its rescue system the page asks for a backup of the whole phone first
   (every partition, made in that run; the rescue system packs it with zstd, so empty space hardly takes time).
+  Not when PocketArch of this app is already inside (`phone_system` in its configuration): that backup would
+  hold PocketArch, so the way back to Android stays the backup made before it was installed. The page then
+  names PocketArch as what is replaced; the rescue system tells it from another Linux system in `userdata` by
+  `/usr/share/plinius-boot/device` in its `rootfs.img`.
   Meanwhile the newest image can be downloaded: the Ultra's images have a folder of their own on the server,
   `https://dl.pocketarch.eu/images/ctwo/latest.json` (the same form as the Plinius's), and go to
   `~/.local/share/pocketarch-installer/images/ctwo`. **Install PocketArch…** takes that image, or a file

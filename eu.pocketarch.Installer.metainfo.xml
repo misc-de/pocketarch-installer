@@ -28,6 +28,11 @@
   <url type="homepage">https://github.com/misc-de/pocketarch-installer</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.57" date="2026-12-25">
+      <description>
+        <p>The start page says how to start the bootloader of a phone the app does not find: off, then Volume down and Power. A phone with PocketArch inside is shown as PocketArch, not as its Android. Putting a new image in place of PocketArch installed by this app no longer waits for another backup of the whole phone, which would hold PocketArch instead of Android: the way back stays the backup made before. The question to encrypt at the first start comes only with an image whose boot images carry the password prompt.</p>
+      </description>
+    </release>
     <release version="0.56" date="2026-12-24">
       <description>
         <p>Downloads the newest PocketArch image for the Motorola Edge 50 Ultra on its install page, while the backup runs; its images have a folder of their own on the server, apart from the Plinius's. Installing on the Ultra waits for a backup of the whole phone, which the rescue system now packs on the phone: empty space hardly takes time, and the page says how long it takes at most. The rescue system clocks the cores by load instead of at full speed, so a long backup no longer heats the phone. Checking an image shows how far it is and can be cancelled.</p>

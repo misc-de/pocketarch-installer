@@ -1481,7 +1481,7 @@ def phone_script(tree=None, head=b""):
     return r.stdout
 
 
-def tree(*paths, os_release=None):
+def tree(*paths, os_release=None, device=None):
     root = pathlib.Path(tempfile.mkdtemp(dir=tmp))
     for p in paths:
         (root / p).mkdir(parents=True)
@@ -1489,6 +1489,10 @@ def tree(*paths, os_release=None):
         (root / "rootfs.img").write_bytes(b"")
         (root / "rootfs.img.tree" / "etc").mkdir(parents=True)
         (root / "rootfs.img.tree" / "etc" / "os-release").write_text(os_release)
+    if device is not None:
+        # The phone an image of mkimage.sh is made for
+        (root / "rootfs.img.tree" / "usr" / "share" / "plinius-boot").mkdir(parents=True)
+        (root / "rootfs.img.tree" / "usr" / "share" / "plinius-boot" / "device").write_text(device + "\n")
     return root
 
 
@@ -1498,6 +1502,10 @@ check("a Linux system in rootfs.img by its os-release", app.phone_system(arch, v
       == {"kind": "linux", "name": "Arch Linux ARM"})
 check("one this app installed is Plinius, with its name", app.phone_system(arch, volla, own=True)
       == {"kind": "plinius", "name": "Arch Linux ARM"})
+ours = phone_script(tree(os_release='NAME="Arch Linux ARM"\nPRETTY_NAME="Arch Linux ARM"\nID=archarm\n', device="ctwo"))
+check("PocketArch by the phone its image names, whatever its os-release says",
+      app.phone_system(ours, volla) == {"kind": "linux", "name": "PocketArch"}
+      and app.phone_system(ours, volla, own=True) == {"kind": "plinius", "name": "PocketArch"})
 check("Ubuntu Touch by its folders", app.phone_system(phone_script(tree("user-data", "system-data")), volla)["kind"]
       == "ubuntu")
 check("Volla OS by Android's folders, named by vbmeta", app.phone_system(phone_script(tree("data", "media", "misc")),
@@ -2134,6 +2142,12 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
     shown = texts(start_box)
     check("the start page without a phone: how to connect it, and that the app waits",
           {"Connect the phone", "Is USB debugging on?", "Waiting for the phone…"} <= shown
+          and not any("Plinius" in t for t in shown))
+    check("the start page without a phone: how to start the bootloader, where the app finds every phone",
+          {"Phone not found?", "Turn the phone off completely.",
+           "Press and hold Volume down and Power at the same time until a menu appears.",
+           "If the menu offers “fastboot”, select it with Volume down and confirm with Power.",
+           "The phone appears here by itself after a few seconds."} <= shown
           and "Earlier phones and backups" not in shown and "Back to Volla OS or Ubuntu Touch" not in shown
           and not any("to download" in t for t in shown))
     # A phone with PocketArch lets in keys only: the steps to its bootloader right on the page, no button
@@ -3048,10 +3062,44 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
     prefs = app.Adw.PreferencesPage()
     app.ChangePage.add_own_storage(stub, prefs, None)
     shown = texts(prefs)
-    check("the Ultra's rescue system: back up the phone, then install, no partitions and no further words",
-          shown == {"Back up the phone…", "Install PocketArch…"}
+    check("the Ultra's rescue system: back up the phone, then install, no partitions, and why it waits",
+          shown == {"The phone is not backed up yet",
+                    "Installing PocketArch replaces Android and erases all of its data, so it waits for a backup of "
+                    "the whole phone: that backup brings Android back.",
+                    "Back up the phone…", "Install PocketArch…"}
           and find(prefs, app.Adw.ButtonRow, "Back up the phone…").get_sensitive()
           and not find(prefs, app.Adw.ButtonRow, "Install PocketArch…").get_sensitive())
+    ultra_rescue.layout = {"android": [], "storage": [], "card": None, "complete": True,
+                           "phone": {"kind": "linux", "name": "PocketArch"}}
+    prefs = app.Adw.PreferencesPage()
+    app.ChangePage.add_own_storage(stub, prefs, None)
+    check("with PocketArch inside, that is what installing replaces and the backup brings back",
+          "Installing PocketArch replaces PocketArch and erases all of its data, so it waits for a backup of the "
+          "whole phone: that backup brings PocketArch back." in texts(prefs))
+    check("another system inside waits for the backup of this run, the partitions first",
+          app.install_backup_problem([], ultra_rescue, ["boot_a", "init_boot_a"]) ==
+          "Back up boot_a, init_boot_a first: that is the way back. Nothing was changed.")
+    # PocketArch of this app (config "phone_system"): no new backup, which would bring back PocketArch
+    ultra_rescue.layout["phone"] = {"kind": "plinius", "name": "PocketArch"}
+    prefs = app.Adw.PreferencesPage()
+    app.ChangePage.add_own_storage(stub, prefs, None)
+    check("with PocketArch of this app inside: no new backup, the way back is the one made before",
+          texts(prefs) == {"PocketArch of this app is in the phone",
+                           "Installing replaces it and erases its data. The way back to Android is the backup of "
+                           "the whole phone made before it was installed.", "Install PocketArch…"}
+          and find(prefs, app.Adw.ButtonRow, "Install PocketArch…").get_sensitive())
+    check("and the installation itself does not wait for one either",
+          app.install_backup_problem([], ultra_rescue, ["boot_a", "init_boot_a"]) == "")
+    questions, alert_before = [], app.alert
+    app.alert = lambda win, title, body, responses, done=None, appearance=None: questions.append((title, body))
+    stub.confirm_simple_install = lambda image, android: app.ChangePage.confirm_simple_install(stub, image, android)
+    app.ChangePage.confirm_phone_install(stub, types.SimpleNamespace(name="PocketArch", size=1, close=lambda: None))
+    check("the question names PocketArch as what is replaced, not Android",
+          questions == [("Replace PocketArch with PocketArch?", "PocketArch and all its data are erased.")])
+    app.alert = alert_before
+    ultra_rescue.layout = None
+    prefs = app.Adw.PreferencesPage()
+    app.ChangePage.add_own_storage(stub, prefs, None)
     # The page reads the partitions later, in a thread of its own; here they are given below
     app.in_thread = lambda work, done: None
     find(prefs, app.Adw.ButtonRow, "Back up the phone…").emit("activated")
@@ -3108,6 +3156,33 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
           checks == [(downloaded, stub.checked_phone_image)] and chosen == ["file"])
     app.check_image = real_check_image
     os.remove(downloaded)
+    # On the phone: the system inside, in place of the Android of the slot that starts it (vbmeta keeps naming it)
+    ultra_android = [{"kind": "android", "name": "Android", "build": "A171SUVM-A171-ST8 a4560", "android": "17",
+                      "patch": "2026-10-01", "slot": "a", "active": True},
+                     {"kind": "android", "name": "Android", "build": "W1UVS36M-W1-ST14 f97e9", "android": "16",
+                      "patch": "2026-08-01", "slot": "b", "active": False}]
+
+    def phone_rows(found, android=ultra_android):
+        prefs = app.Adw.PreferencesPage()
+        app.add_layout_groups(prefs, ultra_rescue, {"android": android, "storage": [], "card": None,
+                                                    "complete": True, "phone": found})
+        return texts(prefs)
+
+    shown = phone_rows({"kind": "linux", "name": "PocketArch"})
+    check("PocketArch inside: named in place of the active slot's Android, on whose drivers it runs",
+          {"PocketArch", "Slot a (active) · in the user data · drivers of Android 17 · security patch 2026-10-01",
+           "Slot b · Android 16 · build W1UVS36M-W1-ST14 f97e9 · security patch 2026-08-01"} <= shown
+          and not any(t.startswith("Slot a (active) · Android") for t in shown))
+    shown = phone_rows({"kind": "android", "name": "Android"})
+    check("Android inside: both slots as vbmeta names them",
+          "Slot a (active) · Android 17 · build A171SUVM-A171-ST8 a4560 · security patch 2026-10-01" in shown
+          and "PocketArch" not in shown)
+    check("Ubuntu Touch inside, likewise", "Ubuntu Touch" in phone_rows({"kind": "ubuntu", "name": "Ubuntu Touch"}))
+    check("encrypted, no slot in vbmeta: a Linux system in the user data",
+          {"A Linux system", "in the user data"} <= phone_rows({"kind": "linux", "name": ""}, []))
+    shown = phone_rows(None)
+    check("outside the rescue system nothing is known about the user data: vbmeta's words",
+          "PocketArch" not in shown and "A Linux system" not in shown)
     prefs = app.Adw.PreferencesPage()
     app.ChangePage.add_own_storage(stub, prefs, None)
     check("an image that is gone is offered for download again",

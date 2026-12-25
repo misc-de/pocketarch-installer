@@ -674,7 +674,7 @@ app.PHONE_DATA_MIN = 16 << 20
 
 
 def phone_image(name, vendor_line=b"bootopt=64S3,32N2,64N2", boot_files=True, crypt=False, plinius=False,
-                first_start=False, card_data=False):
+                first_start=False, card_data=False, prompt=True):
     root = os.path.join(image_dir, name)
     os.makedirs(os.path.join(root, "var/lib/lxc/android"))
     os.makedirs(os.path.join(root, "usr/lib"))
@@ -688,10 +688,17 @@ def phone_image(name, vendor_line=b"bootopt=64S3,32N2,64N2", boot_files=True, cr
             with open(os.path.join(root, "usr/share/plinius-boot", kernel_file), "wb") as f:
                 f.write(os.urandom(size))
     if crypt:
-        # An image with the optional encryption of the Volla project (plinius-crypt)
+        # An image with the optional encryption of the Volla project (plinius-crypt), the prompt's parts in
+        # its ramdisks kept as the confirmed ones
         os.makedirs(os.path.join(root, "usr/lib/plinius-crypt"))
-        with open(os.path.join(root, app.PHONE_CRYPT_MARK), "w") as f:
+        with open(os.path.join(root, "usr/lib/plinius-crypt/halium-rebuild"), "w") as f:
             f.write("#!/bin/bash\n")
+        # prompt=False: its ramdisks without the prompt, as the first images for a phone that starts from its
+        # own firmware
+        if prompt:
+            os.makedirs(os.path.dirname(os.path.join(root, app.PHONE_CRYPT_MARK)))
+            with open(os.path.join(root, app.PHONE_CRYPT_MARK), "wb") as f:
+                f.write(b"\x28\xb5\x2f\xfd programs")
         # The prompts' table of one language, as plinius-crypt ships them
         os.makedirs(os.path.join(root, "usr/share/plinius-crypt/l10n"))
         with open(os.path.join(root, "usr/share/plinius-crypt/l10n/de"), "w") as f:
@@ -899,11 +906,23 @@ sh("umount /run/check")
 if request.strip() != "fresh":
     fail(f"the request to encrypt after installing an image with plinius-crypt: {request!r}")
 ok("an image with plinius-crypt: the new data partition carries the request \"fresh\", so the phone asks once")
+
 if "LANG=de_DE.UTF-8\nKEYMAP=de-latin1\n" not in system or 'Option "XkbLayout" "de"' not in system:
     fail(f"the language in the system:\n{system}")
 if beside != "Encrypt the device?\tGerät verschlüsseln?\n---\n[keyboard]\nlayout=de\n\n[hardware keyboard]\nlayout=de\n":
     fail(f"what the prompt at the first start takes:\n{beside!r}")
 ok("the language chosen: in the system as Settings write it, and next to the request for the prompt at the first start")
+
+# The same without the prompt in its ramdisks: nothing would answer a request, so there is none
+no_prompt, _no_prompt_files = phone_image("phone-crypt-no-prompt", crypt=True, prompt=False)
+config["rescue_in"] = {device.serial: {"partition": "init_boot_b", "expected": {}}}
+app.run_install_phone(job(), device, config, no_prompt, 64 << 20, restart=False, language="de")
+sh("mount -t ext4 /dev/disk/by-partlabel/userdata /run/check")
+names = sh("ls -A /run/check").split()
+sh("umount /run/check")
+if app.PHONE_CRYPT_REQUEST in names or any(n.startswith(".plinius-crypt") for n in names):
+    fail(f"an image with plinius-crypt but no prompt in its ramdisks left a request: {names}")
+ok("an image with plinius-crypt but no prompt in its ramdisks: no request to encrypt")
 
 # The way back to Volla OS: the backup made before the first system went into the phone goes back in the rescue
 # system, all but init_boot, which holds the rescue system and is left to write_original (it needs the bootloader,
