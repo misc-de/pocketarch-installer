@@ -28,10 +28,13 @@ before the check.
    "USB debugging" is folded under it, and below it "Phone not found?" says how to start the bootloader (off,
    then Volume down and Power, "fastboot" if the menu offers it), where the app finds every phone. Meanwhile
    the app looks up the newest image from `https://dl.pocketarch.eu/images/latest.json` (name, https link on
-   the same server, size, SHA-256), shown from step 2 on. A phone that turns up opens step 2 by itself. Connected phones are listed with what to do
-   (a phone in the USB network whose system needs a login says so, with the button; a phone with PocketArch
-   comes with the steps to its bootloader, where the app starts its rescue system). The phones known from
-   earlier that are not connected are under **Earlier phones and backups…** in the menu.
+   the same server, size, SHA-256), shown from step 2 on. A phone that turns up opens step 2 by itself.
+   Connected phones are listed with what to do (a phone in the USB network whose system needs a login says so,
+   with the button; a phone with PocketArch comes with the steps to its bootloader, where the app starts its
+   rescue system). The phones known from earlier that are not connected are under **Earlier phones and
+   backups…** in the menu. Its title bar offers the app's languages (English and its eight translations),
+   each in its own name: the app speaks the one chosen at once and at its next starts (`language` in its
+   configuration), and offers it first to the system it installs.
 2. **Check:** what is known about the phone so far (model, bootloader; the memory card is read only later),
    then one click, **Continue to the installation** once both are known. The app goes on by itself while the
    phone restarts: into the bootloader, unlocking it if it is still locked (this erases the phone's data and
@@ -77,7 +80,8 @@ before the check.
    Inside the phone with a card in it, the card's entry for the phone's own storage becomes the one the menu
    starts by itself (`db/last_index`, see below), before the slot changes. At the end the phone waits: inside
    the phone in the rescue system, on the card in the bootloader once the original `init_boot` is back.
-   **Done** on the last page restarts it (`restart_phone`), then the start page shows.
+   **Done** on the last page restarts it (`restart_phone`), then a last page says that PocketArch is installed
+   and the app can be closed: nothing to click there, and the app no longer looks for phones.
 
 On the card PocketArch starts with its own kernel and ramdisk from `/usr/share/plinius-boot` in the image, copied
 to `abm_settings/plinius/`, never with the kernel of another system. The entry is called **Arch Linux**, or
@@ -226,7 +230,9 @@ and bootloader". What its pages do, as the phone behaved:
   Not when PocketArch of this app is already inside (`phone_system` in its configuration): that backup would
   hold PocketArch, so the way back to Android stays the backup made before it was installed. The page then
   names PocketArch as what is replaced; the rescue system tells it from another Linux system in `userdata` by
-  `/usr/share/plinius-boot/device` in its `rootfs.img`.
+  `/usr/share/plinius-boot/device` in its `rootfs.img`. Above **Install PocketArch…** the page asks for the
+  language of the new system, the app's own first; the password prompt at its first start speaks it as well.
+  Once it is installed the phone restarts into it, and **Done** leads to the same last page as on the Plinius.
   Meanwhile the newest image can be downloaded: the Ultra's images have a folder of their own on the server,
   `https://dl.pocketarch.eu/images/ctwo/latest.json` (the same form as the Plinius's), and go to
   `~/.local/share/pocketarch-installer/images/ctwo`. **Install PocketArch…** takes that image, or a file

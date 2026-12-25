@@ -2150,6 +2150,72 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
            "The phone appears here by itself after a few seconds."} <= shown
           and "Earlier phones and backups" not in shown and "Back to Volla OS or Ubuntu Touch" not in shown
           and not any("to download" in t for t in shown))
+    # The language in the title bar of the start page: all the app speaks, each in its own name
+    button = app.Window.language_button()
+    menu = button.get_menu_model()
+    check("the title bar offers every language of the app, in its own name, the current one shown",
+          button.get_label() == "English" and button.get_tooltip_text() == "Language"
+          and [menu.get_item_attribute_value(i, "label").get_string() for i in range(menu.get_n_items())] ==
+          [e[1] for e in app.SYSTEM_LANGUAGES]
+          and [menu.get_item_attribute_value(i, "target").get_string() for i in range(menu.get_n_items())] ==
+          [e[0] for e in app.SYSTEM_LANGUAGES]
+          and all(menu.get_item_attribute_value(i, "action").get_string() == "win.language"
+                  for i in range(menu.get_n_items())))
+    replaced, listed = [], []
+    language_action = app.Gio.SimpleAction.new_stateful("language", app.GLib.VariantType.new("s"),
+                                                        app.GLib.Variant("s", "en"))
+    lang_win = types.SimpleNamespace(config={}, lookup_action=lambda name: language_action,
+                                     nav=types.SimpleNamespace(replace=replaced.append),
+                                     update_phone_list=lambda: listed.append(True), check_tools_now=lambda: None,
+                                     language_button=app.Window.language_button)
+    lang_win.build_main = lambda: app.Window.build_main(lang_win)
+    lang_win.build_devices = lambda: app.Window.build_devices(lang_win)
+    stored, real_store = [], app.save_config
+    app.save_config = lambda config: stored.append(dict(config))
+    app.Window.set_language(lang_win, "de")
+    shown = texts(replaced[-1][0]) if replaced else set()
+    check("choosing German: the app speaks it at once, and its start page is built anew in it",
+          app._("Connect") == "Verbinden" and os.environ["LANGUAGE"] == "de" and len(replaced) == 1
+          and replaced[0][0].get_tag() == "main" and {"Verbinden", "Deutsch"} <= shown and "Connect" not in shown
+          and listed == [True])
+    check("it is kept for the next start, ticked in the menu, and offered first to a system to install",
+          lang_win.config.get("language") == "de" and stored == [{"language": "de"}]
+          and language_action.get_state().get_string() == "de" and app.default_language() == "de")
+    check("texts made when the app was loaded follow it too",
+          app.describe("luks") == "Verschlüsselt (LUKS)"
+          and app.Device("ssh:r", "ssh", None, {"os_id": app.RESCUE_ID}).mode_text() == "Rettungssystem, USB-Netz"
+          and app.MODES["rescue"] == "Rescue system, USB network")
+    app.Window.set_language(lang_win, "de")
+    app.Window.set_language(lang_win, "xx")
+    check("the same language again, or one the app does not speak, changes nothing", len(replaced) == 1
+          and app.app_language == "de")
+    app.Window.set_language(lang_win, "fr")
+    check("from one language to another", app._("Connect") == "Connecter" and len(replaced) == 2
+          and "Français" in texts(replaced[-1][0]))
+    app.Window.set_language(lang_win, "en")
+    check("and back to English", app._("Connect") == "Connect" and os.environ["LANGUAGE"] == "en"
+          and "English" in texts(replaced[-1][0]))
+    app.app_language, app.save_config = None, real_store
+    # The end of an installation: a page that says so, nothing to click, and the search ends
+    stopped, pushed = [], []
+    end_win = types.SimpleNamespace(scanner=types.SimpleNamespace(stop=lambda: stopped.append(True)),
+                                    push=pushed.append)
+    app.Window.show_installed(end_win)
+    end = pushed[-1]
+    check("installed: a page that says so and that the app can be closed, no button, no way back, no search",
+          isinstance(end, app.InstalledPage) and stopped == [True] and not end.get_can_pop()
+          and {"PocketArch is installed", "The phone is starting the new system; its first start takes a few "
+               "minutes. You can disconnect the phone and close this app."} <= texts(end)
+          and not any(isinstance(w, app.Gtk.Button) and w.get_label() for w in widgets(end))
+          and not any(isinstance(w, app.Adw.Spinner) for w in widgets(end)))
+    app.Window.show_installed(end_win, pocketarch=False)
+    check("another system: the same page in general words",
+          "The system is installed" in texts(pushed[-1]) and "PocketArch is installed" not in texts(pushed[-1]))
+    stopping = app.Scanner({}, lambda: None)
+    stopping.scan = lambda: check("a stopped search does not look again", False)
+    stopping.stop()
+    stopping.run()
+    check("the search for phones ends once stopped", stopping.stopped and stopping.wake.is_set())
     # A phone with PocketArch lets in keys only: the steps to its bootloader right on the page, no button
     plinius = app.Device("ssh:keys", "ssh", problem="keys only", keys_only=True)
     start.scanner.visible = lambda: [plinius]
@@ -2341,6 +2407,7 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
     app.restart_phone, app.alert = restarted.append, lambda *a, **k: alerts.append(a[2])
     real_pop = win.nav.pop_to_tag
     win.nav.pop_to_tag = mains.append
+    win.show_installed = lambda pocketarch=True: mains.append(("installed", pocketarch))
     app.in_thread = sync
     install.finished = False
     install.run(lambda job: True)
@@ -2370,8 +2437,8 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
           and button.get_label() == "Done")
     app.restart_phone = restarted.append
     button.emit("clicked")
-    check("Done restarts the phone, then the start page shows",
-          restarted == [fresh] and mains == ["main"] and not button.get_sensitive()
+    check("Done restarts the phone, then the page that says PocketArch is installed, not the start page",
+          restarted == [fresh] and mains == [("installed", True)] and not button.get_sensitive()
           and button.get_label() == "The phone is restarting")
     # Not installing after all: the rescue system waits in init_boot, a button restores the previous start
     install.finished, mains[:], alerts[:] = False, [], []
@@ -3054,14 +3121,23 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
         """A page as the image's listener, which keys pages by identity"""
         __hash__ = object.__hash__
 
-    stub = PageStub(device=ultra_rescue, win=types.SimpleNamespace(
+    stub = PageStub(device=ultra_rescue, language="de", win=types.SimpleNamespace(
         config={"rescue_in": {"ZY1": {"partition": "init_boot_a"}}, "backup_dir": str(store)}, backups=[],
         push=pages.append, scanner=scanner, image_source=lambda profile: None))
     stub.add_internal, stub.on_phone_image = lambda *a: check("no places without a memory card", False), lambda: None
     stub.add_simple_install = lambda prefs: app.ChangePage.add_simple_install(stub, prefs)
     prefs = app.Adw.PreferencesPage()
     app.ChangePage.add_own_storage(stub, prefs, None)
-    shown = texts(prefs)
+    # The language of the new system is asked right there, the one of the page chosen
+    language = find(prefs, app.Adw.ComboRow, "Language")
+    language_shown = texts(language) | {"Language"}
+    check("the Ultra's rescue system: the language of the system to install is asked before installing",
+          app.SYSTEM_LANGUAGES[language.get_selected()][0] == "de"
+          and "The keyboard follows it. Settings on the phone change both later." in language_shown)
+    language.set_selected(next(i for i, e in enumerate(app.SYSTEM_LANGUAGES) if e[0] == "fr"))
+    check("choosing another one keeps it for the installation", stub.language == "fr")
+    stub.language = "de"
+    shown = texts(prefs) - language_shown
     check("the Ultra's rescue system: back up the phone, then install, no partitions, and why it waits",
           shown == {"The phone is not backed up yet",
                     "Installing PocketArch replaces Android and erases all of its data, so it waits for a backup of "
@@ -3084,18 +3160,50 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
     prefs = app.Adw.PreferencesPage()
     app.ChangePage.add_own_storage(stub, prefs, None)
     check("with PocketArch of this app inside: no new backup, the way back is the one made before",
-          texts(prefs) == {"PocketArch of this app is in the phone",
+          texts(prefs) - language_shown == {"PocketArch of this app is in the phone",
                            "Installing replaces it and erases its data. The way back to Android is the backup of "
                            "the whole phone made before it was installed.", "Install PocketArch…"}
           and find(prefs, app.Adw.ButtonRow, "Install PocketArch…").get_sensitive())
     check("and the installation itself does not wait for one either",
           app.install_backup_problem([], ultra_rescue, ["boot_a", "init_boot_a"]) == "")
     questions, alert_before = [], app.alert
-    app.alert = lambda win, title, body, responses, done=None, appearance=None: questions.append((title, body))
+    app.alert = lambda win, title, body, responses, done=None, appearance=None: questions.append((title, body, done))
     stub.confirm_simple_install = lambda image, android: app.ChangePage.confirm_simple_install(stub, image, android)
     app.ChangePage.confirm_phone_install(stub, types.SimpleNamespace(name="PocketArch", size=1, close=lambda: None))
     check("the question names PocketArch as what is replaced, not Android",
-          questions == [("Replace PocketArch with PocketArch?", "PocketArch and all its data are erased.")])
+          [q[:2] for q in questions] == [("Replace PocketArch with PocketArch?", "PocketArch and all its data are erased.")])
+    # Replace: the language chosen goes with it, and Done leads to the end, not back to this page
+    operations, installs = [], []
+    stub.run_operation = lambda *a: operations.append(a)
+    stub.win.show_installed = lambda pocketarch=True: None
+    real_problem, real_install = app.phone_install_problem, app.run_install_phone
+    app.phone_install_problem = lambda *a: ""
+    app.run_install_phone = lambda *a, **k: installs.append(k)
+    questions[0][2]("go")
+    operations[0][2]("job")
+    check("installing takes the language chosen on the page, and Done shows that PocketArch is installed",
+          installs == [{"language": "de"}] and operations[0][6] is stub.win.show_installed)
+    # The Plinius under Advanced: the language in the question before replacing Volla OS, and the same end
+    advanced = app.Device("ssh:advanced", "ssh", WayBackAccess(), {"serial": "S1", "os_id": app.RESCUE_ID,
+                                                                  "slot": "b", "codename": "ansuz"})
+    plinius_stub = PageStub(device=advanced, language="it", win=types.SimpleNamespace(config=ui_config,
+                                                                                    toast=lambda text: None))
+    dialogs, ends = [], []
+    app.alert = lambda win, title, body, responses, done=None, appearance=None, extra=None: dialogs.append((done, extra))
+    plinius_stub.run_operation = lambda *a: operations.append(a)
+    plinius_stub.win.show_installed = lambda pocketarch=True: ends.append(pocketarch)
+    app.ChangePage.confirm_phone_install(plinius_stub, types.SimpleNamespace(name="Arch Linux ARM", size=1,
+                                                                             close=lambda: None))
+    answer, extra = dialogs[0]
+    asked = find(extra, app.Adw.ComboRow, "Language")
+    find(extra, app.Adw.SwitchRow, "I have a backup and accept the loss").set_active(True)
+    answer("go")
+    operations[-1][2]("job")
+    operations[-1][6]()
+    check("the Plinius under Advanced: the language is asked before replacing Volla OS and goes with it",
+          app.SYSTEM_LANGUAGES[asked.get_selected()][0] == "it" and installs[-1] == {"language": "it"}
+          and ends == [False])
+    app.phone_install_problem, app.run_install_phone = real_problem, real_install
     app.alert = alert_before
     ultra_rescue.layout = None
     prefs = app.Adw.PreferencesPage()
@@ -3120,7 +3228,8 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
     stub.win.backups = app.list_backups(str(store))
     prefs = app.Adw.PreferencesPage()
     app.ChangePage.add_own_storage(stub, prefs, None)
-    check("backed up, PocketArch can be installed", texts(prefs) == {"The phone is backed up", "Install PocketArch…"}
+    check("backed up, PocketArch can be installed",
+          texts(prefs) - language_shown == {"The phone is backed up", "Install PocketArch…"}
           and find(prefs, app.Adw.ButtonRow, "Install PocketArch…").get_sensitive())
     # Its image from its own folder on the server, to download while the backup runs
     ultra_images = app.PhoneImageSource(None, "ctwo")

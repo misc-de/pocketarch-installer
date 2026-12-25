@@ -28,6 +28,11 @@
   <url type="homepage">https://github.com/misc-de/pocketarch-installer</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.58" date="2026-12-25">
+      <description>
+        <p>The title bar of the start page offers the app's languages, English and its eight translations; the app speaks the one chosen at once and keeps it. Installing inside a phone asks for the language of the new system first, the app's own preselected, so that the password prompt at its first start speaks it too. After an installation, Done leads to a last page that says the system is installed and the app can be closed.</p>
+      </description>
+    </release>
     <release version="0.57" date="2026-12-25">
       <description>
         <p>The start page says how to start the bootloader of a phone the app does not find: off, then Volume down and Power. A phone with PocketArch inside is shown as PocketArch, not as its Android. Putting a new image in place of PocketArch installed by this app no longer waits for another backup of the whole phone, which would hold PocketArch instead of Android: the way back stays the backup made before. The question to encrypt at the first start comes only with an image whose boot images carry the password prompt.</p>

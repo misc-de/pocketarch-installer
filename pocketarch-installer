@@ -198,7 +198,7 @@ if zstd is None:
 APP_ID = "eu.pocketarch.Installer"
 # A proper name, not translated
 APP_NAME = "PocketArch Installer"
-VERSION = "0.57"
+VERSION = "0.58"
 HERE = os.path.dirname(os.path.realpath(__file__))
 # Data lies next to the bin folder: /usr/share for the package, ~/.local/share after install.sh,
 # /app/share in the Flatpak
@@ -225,9 +225,29 @@ try:
     locale.setlocale(locale.LC_ALL, "")
 except locale.Error:
     pass
-_translation = gettext.translation("pocketarch-installer", source_locale() or os.path.join(SHARE, "locale"), fallback=True)
+LOCALE_DIR = source_locale() or os.path.join(SHARE, "locale")
+_translation = gettext.translation("pocketarch-installer", LOCALE_DIR, fallback=True)
 _ = _translation.gettext
 ngettext = _translation.ngettext
+# The language the app speaks once one is chosen in the title bar of the start page (see use_language); before
+# that the one of this PC, as above
+app_language = None
+
+
+def N_(text):
+    """Marks a text for translation where it is defined at load time; it is translated where it is shown, so
+    that it follows a change of language (see use_language)."""
+    return text
+
+
+def use_language(code):
+    """The app speaks this language (a code of SYSTEM_LANGUAGES) from now on: its own texts, and those of GTK and
+    libadwaita, which glibc looks up anew in LANGUAGE every time. What is built already stays as it is, so the
+    window builds its start page again (see Window.set_language)."""
+    global _, ngettext, app_language
+    translation = gettext.translation("pocketarch-installer", LOCALE_DIR, languages=[code], fallback=True)
+    _, ngettext, app_language = translation.gettext, translation.ngettext, code
+    os.environ["LANGUAGE"] = code
 
 # In a Flatpak, GLib's user folders are private to the sandbox. The keys and originals must be the
 # same ones as outside: a rescue system on a phone only lets in the key that made it, and a phone
@@ -294,14 +314,14 @@ BOOT_AREA_PREFIXES = ("preloader-", "partition-table-")
 # Partition groups; UNIQUE and BOOT are preselected
 UNIQUE, BOOT, SYSTEM, DATA, SDCARD, OTHER = "unique", "boot", "system", "data", "sdcard", "other"
 GROUPS = {
-    UNIQUE: (_("Device identity"),
-             _("IMEI, MAC addresses and calibration. Unique to this phone and not available for download "
+    UNIQUE: (N_("Device identity"),
+             N_("IMEI, MAC addresses and calibration. Unique to this phone and not available for download "
                "anywhere. Keep this backup safe.")),
-    BOOT: (_("Boot chain and firmware"), _("Bootloader, kernel, modem and other firmware.")),
-    SYSTEM: (_("System"), _("The Android system and vendor partitions.")),
-    DATA: (_("User data"), _("Your files, apps and settings. Very large and often encrypted.")),
-    SDCARD: (_("Memory card"), _("Systems on the memory card, for example Ubuntu Touch or Arch via multi-boot.")),
-    OTHER: (_("Logs"), _("Crash logs and temporary data, usually not needed.")),
+    BOOT: (N_("Boot chain and firmware"), N_("Bootloader, kernel, modem and other firmware.")),
+    SYSTEM: (N_("System"), N_("The Android system and vendor partitions.")),
+    DATA: (N_("User data"), N_("Your files, apps and settings. Very large and often encrypted.")),
+    SDCARD: (N_("Memory card"), N_("Systems on the memory card, for example Ubuntu Touch or Arch via multi-boot.")),
+    OTHER: (N_("Logs"), N_("Crash logs and temporary data, usually not needed.")),
 }
 GROUP_ORDER = (UNIQUE, BOOT, SYSTEM, DATA, SDCARD, OTHER)
 DEFAULT_GROUPS = {UNIQUE, BOOT}
@@ -325,39 +345,39 @@ CRITICAL_NAMES = {"lk", "tee", "gz", "sspm", "scp", "spmfw", "mcupm", "dpm", "pi
                   "uefivarstore", "secdata", "secdataBackup", "spunvm"}
 
 KINDS = {
-    "": _("Not checked"),
-    "empty": _("Probably empty"),
-    "boot": _("Android boot image"),
-    "init_boot": _("Android init boot image"),
-    "vendor_boot": _("Vendor boot image"),
-    "vbmeta": _("Verified boot metadata"),
-    "sparse": _("Android sparse image"),
-    "super": _("Dynamic partitions (super)"),
-    "ext4": _("ext4 file system"),
-    "f2fs": _("F2FS file system"),
-    "luks": _("Encrypted (LUKS)"),
-    "lvm": _("LVM volume"),
-    "mtk": _("MediaTek image"),
-    "preloader": _("MediaTek preloader"),
-    "dtbo": _("Device tree overlays"),
-    "dtb": _("Device tree"),
-    "gpt": _("Partition table (GPT)"),
-    "elf": _("Program (ELF)"),
-    "data": _("Unknown data"),
+    "": N_("Not checked"),
+    "empty": N_("Probably empty"),
+    "boot": N_("Android boot image"),
+    "init_boot": N_("Android init boot image"),
+    "vendor_boot": N_("Vendor boot image"),
+    "vbmeta": N_("Verified boot metadata"),
+    "sparse": N_("Android sparse image"),
+    "super": N_("Dynamic partitions (super)"),
+    "ext4": N_("ext4 file system"),
+    "f2fs": N_("F2FS file system"),
+    "luks": N_("Encrypted (LUKS)"),
+    "lvm": N_("LVM volume"),
+    "mtk": N_("MediaTek image"),
+    "preloader": N_("MediaTek preloader"),
+    "dtbo": N_("Device tree overlays"),
+    "dtb": N_("Device tree"),
+    "gpt": N_("Partition table (GPT)"),
+    "elf": N_("Program (ELF)"),
+    "data": N_("Unknown data"),
 }
 BUSY = {
-    "mounted": _("in use (mounted)"),
-    "holders": _("in use by the system"),
-    "swap": _("in use as swap"),
+    "mounted": N_("in use (mounted)"),
+    "holders": N_("in use by the system"),
+    "swap": N_("in use as swap"),
 }
 MODES = {
-    "ssh": _("Linux on the phone, USB network"),
-    "rescue": _("Rescue system, USB network"),
-    "adb": _("Android, USB debugging"),
-    "fastboot": _("Bootloader (fastboot)"),
-    "brom": _("MediaTek download mode"),
+    "ssh": N_("Linux on the phone, USB network"),
+    "rescue": N_("Rescue system, USB network"),
+    "adb": N_("Android, USB debugging"),
+    "fastboot": N_("Bootloader (fastboot)"),
+    "brom": N_("MediaTek download mode"),
     # A phone known from earlier (its backups or the config), not connected now
-    "offline": _("Not connected"),
+    "offline": N_("Not connected"),
 }
 
 
@@ -508,7 +528,7 @@ def detect(head):
 
 
 def describe(kind, detail=""):
-    text = KINDS.get(kind, KINDS["data"])
+    text = _(KINDS.get(kind, KINDS["data"]))
     return f"{text} ({detail})" if detail else text
 
 
@@ -1908,7 +1928,7 @@ class Device:
     rescue = property(lambda self: self.info.get("os_id") == RESCUE_ID)
 
     def mode_text(self):
-        return MODES["rescue"] if self.rescue else MODES[self.mode]
+        return _(MODES["rescue"] if self.rescue else MODES[self.mode])
 
     def title(self):
         if self.profile:
@@ -2037,6 +2057,12 @@ class Scanner(threading.Thread):
         self.reprobe = False       # log in to SSH devices again (after a password was entered)
         self.usb_link = None       # USB network interface of the last round (see usbnet_link)
         self.usb_blocked = False   # a phone is on USB that this user may not open (see usb_blocked)
+        self.stopped = False       # no more rounds (see stop)
+
+    def stop(self):
+        """No more searching: the app has nothing left to do with a phone (see Window.show_installed)."""
+        self.stopped = True
+        self.wake.set()
 
     def rescan(self):
         """Scan again right away, including new SSH logins."""
@@ -2050,7 +2076,7 @@ class Scanner(threading.Thread):
         self.rescan()
 
     def run(self):
-        while True:
+        while not self.stopped:
             try:
                 self.scan()
             except Exception:
@@ -2370,7 +2396,7 @@ def kernel_sources(device, base):
     return [(text, kernel) for _slot, _age, text, kernel in sorted(found)]
 
 
-NO_MEMORY_RESCUE = _("This phone's bootloader starts a system from memory only with the start files of its own "
+NO_MEMORY_RESCUE = N_("This phone's bootloader starts a system from memory only with the start files of its own "
                      "init_boot partition, so the rescue system cannot run from memory. Back up from Android with "
                      "root instead.")
 
@@ -2384,7 +2410,7 @@ def start_rescue(device, config, kernel):
     """Boot the rescue system once with "fastboot boot"; nothing is written to the phone.
     kernel: (path, size, sha256) from kernel_sources, or (path, None, None) for a file the user chose."""
     if not memory_rescue(device):
-        raise Failed(NO_MEMORY_RESCUE)
+        raise Failed(_(NO_MEMORY_RESCUE))
     path, size, sha256 = kernel
     data = read_image(path) if sha256 is None else read_backup_image(path, size, sha256)
     image = rescue_boot_image(data, rescue_ramdisk_data(device.serial, config.get("accent", {}).get(device.serial, "")))
@@ -2430,7 +2456,7 @@ def unlock_bootloader(device, step):
 USB_FAULT_RE = re.compile(r"disabled by hub \(EMI\?\)|device not accepting address|device descriptor read/\w+, "
                           r"error|Cannot enable\. Maybe the USB cable is bad|over-current")
 USB_DISCONNECT_RE = re.compile(r"\busb [\d.-]+: USB disconnect\b")
-CABLE_HINT = _("The PC lost the USB connection to the phone meanwhile. Use another cable, ideally the one that "
+CABLE_HINT = N_("The PC lost the USB connection to the phone meanwhile. Use another cable, ideally the one that "
                "came with the phone, and a port directly on the computer (at the back of a desktop), not a hub "
                "or the front panel. Then start again.")
 
@@ -2452,7 +2478,7 @@ def usb_watched(disconnects):
                 return work(*args, **kwargs)
             except Failed as e:
                 if usb_trouble(since, disconnects):
-                    raise Failed(f"{e}\n\n{CABLE_HINT}") from e
+                    raise Failed(f"{e}\n\n{_(CABLE_HINT)}") from e
                 raise
         watched.__name__, watched.__doc__ = work.__name__, work.__doc__
         return watched
@@ -5599,13 +5625,28 @@ SYSTEM_LANGUAGES = (
 
 
 def default_language(names=None):
-    """The language of this PC if Plinius speaks it, else English."""
+    """The language the app speaks if one was chosen (see use_language), else that of this PC (names, as GLib
+    gives them) if Plinius speaks it, else English. A new system is offered the same one."""
+    if names is None and app_language:
+        return app_language
     codes = [entry[0] for entry in SYSTEM_LANGUAGES]
     for name in GLib.get_language_names() if names is None else names:
         code = name.split(".")[0].split("@")[0].split("_")[0].lower()
         if code in codes:
             return code
     return "en"
+
+
+def language_row(code, changed):
+    """The language of the system to install, code to start with; changed(code) when another is chosen. The
+    password prompt at its first start speaks it as well (see set_language)."""
+    combo = Adw.ComboRow(title=_("Language"), subtitle=_("The keyboard follows it. Settings on the phone change "
+                                                         "both later."),
+                         model=Gtk.StringList.new([name for _code, name, *_rest in SYSTEM_LANGUAGES]))
+    combo.set_selected(next(i for i, e in enumerate(SYSTEM_LANGUAGES) if e[0] == code))
+    combo.add_prefix(Gtk.Image(icon_name="preferences-desktop-locale-symbolic"))
+    combo.connect("notify::selected", lambda c, _p: changed(SYSTEM_LANGUAGES[c.get_selected()][0]))
+    return combo
 
 
 def unl0kr_keyboard(keymap):
@@ -6595,7 +6636,7 @@ class PartitionList:
             members = [it for it in items if it[1] == gid]
             if not members:
                 continue
-            title, description = GROUPS[gid]
+            title, description = map(_, GROUPS[gid])
             count = ngettext("{n} partition", "{n} partitions", len(members)).format(n=len(members))
             expander = Adw.ExpanderRow(title=title, subtitle=f"{count} · {description}", use_markup=False)
             checks = []
@@ -7175,7 +7216,7 @@ class RescuePage(Adw.NavigationPage):
             button.connect("activated", lambda *_a: self.restart("bootloader"))
             group.add(button)
         elif d.mode == "fastboot" and not memory_rescue(d):
-            group = Adw.PreferencesGroup(title=_("Rescue system"), description=NO_MEMORY_RESCUE)
+            group = Adw.PreferencesGroup(title=_("Rescue system"), description=_(NO_MEMORY_RESCUE))
         elif d.mode == "fastboot":
             group = Adw.PreferencesGroup(title=_("Rescue system"), description=_(
                 "Starts a small system only in memory; nothing is written to the phone. Afterwards all partitions "
@@ -7526,7 +7567,7 @@ class BackupCreatePage(Adw.NavigationPage):
             if p.kind:
                 subtitle.append(describe(p.kind, p.detail))
             if p.busy != "-":
-                subtitle.append(BUSY.get(p.busy, p.busy))
+                subtitle.append(_(BUSY[p.busy]) if p.busy in BUSY else p.busy)
             if not p.restorable:
                 subtitle.append(_("backup only"))
             if self.select is None:
@@ -8538,7 +8579,7 @@ def entry_system_text(entry):
     if part and part.get("system"):
         return system_text(part["system"])
     if entry.get("in_data") and part and part.get("luks"):
-        return KINDS["luks"]
+        return _(KINDS["luks"])
     return ""
 
 
@@ -9093,6 +9134,8 @@ class ChangePage(FollowingPage):
         self.starting = False
         self.status = None
         self.download_bar = self.download_row = None
+        # The language of the system to install, the app's own to start with (see default_language)
+        self.language = default_language()
         self.render()
 
     # The image of a phone other than the Plinius (see add_simple_install)
@@ -9187,7 +9230,7 @@ class ChangePage(FollowingPage):
             return
         partition = rescue_partition(d)
         if not partition and not memory_rescue(d):
-            prefs.add(Adw.PreferencesGroup(title=_("Start the rescue system"), description=NO_MEMORY_RESCUE))
+            prefs.add(Adw.PreferencesGroup(title=_("Start the rescue system"), description=_(NO_MEMORY_RESCUE)))
             return
         if partition and is_plinius(d) is False:
             text = _("The rescue system stays in {name} until you are done.").format(name=partition)
@@ -9387,6 +9430,8 @@ class ChangePage(FollowingPage):
             group.add(phone_image_row(source, self))
             if source.path:
                 install = lambda path=source.path: check_image(self.win, path, self.checked_phone_image)
+        # Asked here, before installing: the password prompt at the first start speaks it too
+        group.add(language_row(self.language, lambda code: setattr(self, "language", code)))
         group.add(button_row(_("Install PocketArch…"), "system-software-install-symbolic", install,
                              suggested=ready, sensitive=ready))
         prefs.add(group)
@@ -9438,6 +9483,7 @@ class ChangePage(FollowingPage):
                                  "All data of {android} on this phone will be erased.").format(android=android))
         group = Adw.PreferencesGroup()
         group.add(size)
+        group.add(language_row(self.language, lambda code: setattr(self, "language", code)))
         group.add(sure)
 
         def response(rid):
@@ -9466,8 +9512,10 @@ class ChangePage(FollowingPage):
                          "the entry for the system inside the phone in the boot menu, usually the first one: it now "
                          "starts the new system, whatever its name says. Other entries stay as they are.")
             self.run_operation(_("Installing on the phone"), "system-software-install-symbolic",
-                               lambda job: run_install_phone(job, self.device, self.win.config, image, bytes_),
-                               _("The system is installed"), text, image.close)
+                               lambda job: run_install_phone(job, self.device, self.win.config, image, bytes_,
+                                                             language=self.language),
+                               _("The system is installed"), text, image.close,
+                               lambda: self.win.show_installed(pocketarch=False))
 
         if plinius:
             title, body, button = _("Replace Volla OS with {name}?").format(name=image.name), _(
@@ -9498,9 +9546,10 @@ class ChangePage(FollowingPage):
                 alert(self.win, _("That is not possible"), problem, [("close", _("Close"))])
                 return
             self.run_operation(_("Installing on the phone"), "system-software-install-symbolic",
-                               lambda job: run_install_phone(job, self.device, self.win.config, image, bytes_),
+                               lambda job: run_install_phone(job, self.device, self.win.config, image, bytes_,
+                                                             language=self.language),
                                _("The system is installed"), _("The phone is restarting into the new system."),
-                               image.close)
+                               image.close, self.win.show_installed)
 
         alert(self.win, _("Replace {android} with {name}?").format(android=android, name=image.name),
               _("{android} and all its data are erased.").format(android=android),
@@ -9608,8 +9657,9 @@ class ChangePage(FollowingPage):
             r = row(titles, _("Finished swap, kept in {dir}").format(dir=state.get("folder", "")))
         group.add(r)
 
-    def run_operation(self, title, icon, work, done_title, done_text, cleanup=None):
-        """Runs work(job) on an OperationPage, then shows what is on the card now."""
+    def run_operation(self, title, icon, work, done_title, done_text, cleanup=None, after=None):
+        """Runs work(job) on an OperationPage, then shows what is on the card now; after: what Done leads to
+        instead, once it worked."""
         d, win = self.device, self.win
         page = OperationPage(title, icon)
         job = Job(page)
@@ -9633,7 +9683,7 @@ class ChangePage(FollowingPage):
             if cleanup:
                 cleanup()
             if result == "ok":
-                page.finish(True, done_title, done_text, [(_("Done"), back, "suggested-action")])
+                page.finish(True, done_title, done_text, [(_("Done"), after or back, "suggested-action")])
             elif result == "cancelled":
                 page.finish(False, _("Cancelled"), _(
                     "The boot menu still shows what it showed before. The partition that was being written may be "
@@ -9683,6 +9733,23 @@ def return_row(win, device):
     return r
 
 
+class InstalledPage(Adw.NavigationPage):
+    """The end of an installation (see Window.show_installed): the phone starts the new system by itself, and
+    nothing is left to do here. Neither a button nor a way back, and no search for phones: the window's own
+    button closes the app."""
+
+    def __init__(self, pocketarch=True):
+        title = _("PocketArch is installed") if pocketarch else _("The system is installed")
+        super().__init__(title=title, can_pop=False)
+        status = Adw.StatusPage(icon_name="emblem-ok-symbolic", title=title, vexpand=True,
+                                description=GLib.markup_escape_text(_(
+                                    "The phone is starting the new system; its first start takes a few minutes. You "
+                                    "can disconnect the phone and close this app.")))
+        toolbar = Adw.ToolbarView(content=status)
+        toolbar.add_top_bar(Adw.HeaderBar(show_back_button=False))
+        self.set_child(toolbar)
+
+
 class EarlierPage(Adw.NavigationPage):
     """The phones known from their backups or an earlier connection that are not connected now, for their
     backups (see PhonePage). From the menu of the start page."""
@@ -9710,7 +9777,7 @@ class EarlierPage(Adw.NavigationPage):
         prefs = Adw.PreferencesPage()
         group = Adw.PreferencesGroup(description=_("Their backups, also without a connection"))
         for serial, name in known:
-            r = row(name, " · ".join((MODES["offline"], serial)), activatable=True)
+            r = row(name, " · ".join((_(MODES["offline"]), serial)), activatable=True)
             r.add_prefix(Gtk.Image(icon_name="phone-symbolic"))
             r.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
             r.connect("activated", lambda _r, s=serial, n=name: self.win.push(
@@ -10026,7 +10093,7 @@ STEP_CSS = """
 
 # The steps of the guided installation: the start page is the first one. The download runs while the
 # phone is checked, so its step may be done before the one in front of it
-STEPS = (_("Connect"), _("Check"), _("Download"), _("Install"))
+STEPS = (N_("Connect"), N_("Check"), N_("Download"), N_("Install"))
 CONNECT, CHECK, DOWNLOAD, INSTALL = range(len(STEPS))
 
 
@@ -10055,7 +10122,7 @@ class StepBar(Adw.Bin):
             dot.add_named(Gtk.Label(label=str(n + 1)), "number")
             dot.add_named(Gtk.Image(icon_name="object-select-symbolic"), "done")
             dot.add_css_class("step-dot")
-            label = Gtk.Label(label=name, justify=Gtk.Justification.CENTER)
+            label = Gtk.Label(label=_(name), justify=Gtk.Justification.CENTER)
             label.add_css_class("step-name")
             detail = Gtk.Label(visible=False)
             detail.add_css_class("step-name")
@@ -10882,12 +10949,7 @@ class InstallPage(FollowingPage):
         return next(e[1] for e in SYSTEM_LANGUAGES if e[0] == self.language)
 
     def language_row(self):
-        names = [name for _code, name, *_rest in SYSTEM_LANGUAGES]
-        combo = Adw.ComboRow(title=_("Language"), subtitle=_("The keyboard follows it. Settings on the phone change "
-                                                             "both later."), model=Gtk.StringList.new(names))
-        combo.set_selected(next(i for i, e in enumerate(SYSTEM_LANGUAGES) if e[0] == self.language))
-        combo.connect("notify::selected", lambda c, _p: setattr(self, "language", SYSTEM_LANGUAGES[c.get_selected()][0]))
-        return combo
+        return language_row(self.language, lambda code: setattr(self, "language", code))
 
     def needs_pin(self):
         """Older images: the app sets the PIN, otherwise the lock screen could never be passed."""
@@ -11063,9 +11125,6 @@ class InstallPage(FollowingPage):
             except Cancelled:
                 return "cancelled"
 
-        def to_main():
-            win.nav.pop_to_tag("main")
-
         def back():
             d.layout = None
             win.nav.pop_to_page(self)
@@ -11099,7 +11158,7 @@ class InstallPage(FollowingPage):
                              "starts {name}. The first start of PocketArch takes a few minutes; unlock it with your "
                              "PIN.").format(**names)
                 finish, = page.finish(True, _("PocketArch is installed"), text, [
-                    (_("Done"), lambda: self.restart(finish, to_main), "suggested-action")])
+                    (_("Done"), lambda: self.restart(finish, win.show_installed), "suggested-action")])
             elif result == "original":
                 page.finish(False, _("Almost done"), _(
                     "PocketArch is installed, but the phone still holds the rescue system: the original it replaced was "
@@ -11148,6 +11207,10 @@ class Window(Adw.ApplicationWindow):
             load_step_css()
             STEP_CSS_LOADED = True
         self.config = load_config()
+        # The language chosen in the title bar at an earlier start (see set_language), before anything is built
+        chosen = self.config.get("language")
+        if chosen in (e[0] for e in SYSTEM_LANGUAGES) and chosen != app_language:
+            use_language(chosen)
         self.listeners = {}
         # The newest image of Plinius is looked up from the start, and downloaded once the user decides
         self.images = ImageSource(self)
@@ -11161,7 +11224,27 @@ class Window(Adw.ApplicationWindow):
         self.set_content(self.toasts)
         # All backups in the storage location (see refresh_backups); the phone pages pick their own
         self.backups = []
+        for name, callback in (("earlier", lambda *_a: self.push(EarlierPage(self))),
+                               ("inspect", self.on_inspect), ("rescan", lambda *_a: self.scanner.rescan()),
+                               ("tools", self.on_check_tools),
+                               ("about", self.on_about)):
+            action = Gio.SimpleAction(name=name)
+            action.connect("activate", callback)
+            self.add_action(action)
+        language = Gio.SimpleAction.new_stateful("language", GLib.VariantType.new("s"),
+                                                 GLib.Variant("s", default_language()))
+        language.connect("activate", lambda _a, value: self.set_language(value.get_string()))
+        self.add_action(language)
+        # The phones that opened the installation by themselves already (see open_guide)
+        self.guided = set()
+        self.scanner = Scanner(self.config, self.on_devices_changed)
+        self.nav.add(self.build_main())
+        self.refresh_backups()
+        self.scanner.start()
+        self.images.look()
 
+    def build_main(self):
+        """The start page with its title bar, in the language the app speaks: built anew when it changes."""
         header = Adw.HeaderBar()
         menu = Gio.Menu()
         # The backups of phones that are not connected: in the menu, so that the start page asks for nothing but
@@ -11172,20 +11255,40 @@ class Window(Adw.ApplicationWindow):
         menu.append(_("Check the tools"), "win.tools")
         menu.append(_("About {name}").format(name=APP_NAME), "win.about")
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
-        for name, callback in (("earlier", lambda *_a: self.push(EarlierPage(self))),
-                               ("inspect", self.on_inspect), ("rescan", lambda *_a: self.scanner.rescan()),
-                               ("tools", self.on_check_tools),
-                               ("about", self.on_about)):
-            action = Gio.SimpleAction(name=name)
-            action.connect("activate", callback)
-            self.add_action(action)
-        self.scanner = Scanner(self.config, self.on_devices_changed)
+        header.pack_end(self.language_button())
         toolbar = Adw.ToolbarView(content=self.build_devices())
         toolbar.add_top_bar(header)
-        self.nav.add(Adw.NavigationPage(title=APP_NAME, tag="main", child=toolbar))
-        self.refresh_backups()
-        self.scanner.start()
-        self.images.look()
+        return Adw.NavigationPage(title=APP_NAME, tag="main", child=toolbar)
+
+    @staticmethod
+    def language_button():
+        """The languages the app speaks, each in its own name, the current one ticked (win.language)."""
+        menu = Gio.Menu()
+        for code, name, *_rest in SYSTEM_LANGUAGES:
+            menu.append(name, f"win.language::{code}")
+        current = next(e[1] for e in SYSTEM_LANGUAGES if e[0] == default_language())
+        return Gtk.MenuButton(label=current, menu_model=menu, tooltip_text=_("Language"))
+
+    def set_language(self, code):
+        """The language chosen in the title bar: the app speaks it at once and at its next starts, and a system
+        to install is offered it first (see default_language). Only the start page offers it, so no other page
+        is open, and that one is built anew."""
+        if code not in (e[0] for e in SYSTEM_LANGUAGES):
+            return
+        self.lookup_action("language").set_state(GLib.Variant("s", code))
+        if code == default_language():
+            return
+        use_language(code)
+        self.config["language"] = code
+        save_config(self.config)
+        self.nav.replace([self.build_main()])
+        self.update_phone_list()
+
+    def show_installed(self, pocketarch=True):
+        """The end of an installation: the phone starts the new system by itself, so the app has nothing left to
+        do with it. A page without anything to click, and the search for phones ends (see InstalledPage)."""
+        self.scanner.stop()
+        self.push(InstalledPage(pocketarch))
 
     def toast(self, text):
         self.toasts.add_toast(Adw.Toast(title=text, use_markup=False))
@@ -11246,7 +11349,7 @@ class Window(Adw.ApplicationWindow):
         self.device_stack.add_named(start, "start")
         self.tools_page = Adw.PreferencesPage()
         self.device_stack.add_named(self.tools_page, "tools")
-        self.tools_ok, self.guided = False, set()
+        self.tools_ok = False
         self.usb_banner = Adw.Banner()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         box.append(self.usb_banner)
