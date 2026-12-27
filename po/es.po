@@ -1768,6 +1768,33 @@ msgstr ""
 msgid "The download server sent something unexpected."
 msgstr "El servidor de descargas envió algo inesperado."
 
+#: pocketarch-installer:5944
+msgid ""
+"The program gpgv is missing, which checks the signature of the image. It "
+"is in the package gnupg (Debian and Ubuntu: gpgv)."
+msgstr ""
+"Falta el programa gpgv, que comprueba la firma de la imagen. Está en el "
+"paquete gnupg (Debian y Ubuntu: gpgv)."
+
+#: pocketarch-installer:5990
+msgid ""
+"The image on the download server has no valid signature of PocketArch, so "
+"it is not used. Someone may have changed it. You can still choose a file."
+msgstr ""
+"La imagen del servidor de descargas no tiene una firma válida de "
+"PocketArch, así que no se usa. Alguien puede haberla modificado. Aún "
+"puedes elegir un archivo."
+
+#: pocketarch-installer:6002
+#, python-brace-format
+msgid ""
+"The download server offers an image from {date}, which is too old: it may "
+"be holding back newer ones. It is not used. You can still choose a file."
+msgstr ""
+"El servidor de descargas ofrece una imagen del {date}, que es demasiado "
+"antigua: puede que esté reteniendo otras más nuevas. No se usa. Aún puedes"
+" elegir un archivo."
+
 #: pocketarch-installer:6093
 msgid "Checking the image that was downloaded earlier"
 msgstr "Comprobando la imagen descargada antes"

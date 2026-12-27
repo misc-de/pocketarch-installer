@@ -51,7 +51,7 @@ python3 -c 'import gi, sys; gi.require_version("Gtk", "4.0"); gi.require_version
 from gi.repository import Adw; sys.exit(Adw.get_minor_version() < 6)' 2>/dev/null ||
 	missing+=("GTK 4 and libadwaita 1.6 or later for Python (python-gobject gtk4 libadwaita | python3-gi gir1.2-adw-1)")
 for need in ssh:openssh:openssh-client ssh-keygen:openssh:openssh-client adb:android-tools:adb \
-	fastboot:android-tools:fastboot ip:iproute2:iproute2 msgfmt:gettext:gettext; do
+	fastboot:android-tools:fastboot ip:iproute2:iproute2 gpgv:gnupg:gpgv msgfmt:gettext:gettext; do
 	IFS=: read -r program arch debian <<< "$need"
 	command -v "$program" >/dev/null || missing+=("$program ($arch | $debian)")
 done

@@ -395,7 +395,7 @@ class Profile:
     own_storage: a system can go into the phone's own storage from the rescue system (run_install_phone),
     in place of android, the name of the system it came with.
     image_dir: the folder of its images on the download server, for a phone other than the Plinius, whose
-    images are in IMAGE_SERVER itself (see PhoneImageSource)."""
+    images are in IMAGE_SERVER itself (see PhoneImageSource). It is the codename their latest.json names."""
 
     def __init__(self, id, name, compatibles=(), codenames=(), models=(), rescue_partition="", ota_index="",
                  unlock="", memory_rescue=True, back_from_rescue=False, own_storage=False, android="Android",
@@ -5697,6 +5697,18 @@ def run_put_back(job, device, card, state):
 IMAGE_SERVER = "https://dl.pocketarch.eu/images/"
 IMAGE_INDEX = IMAGE_SERVER + "latest.json"
 IMAGES = os.path.join(DATA_HOME, "pocketarch-installer", "images")
+# Each latest.json is signed (latest.json.sig) by the key that signs PocketArch's packages: pkgbuilds/pocketarch-keyring
+# of the Volla project, here as the keyring gpgv reads. The web server does not have it, so it can offer neither an
+# image of its own nor, as the signed file names the phone and the time of the signature, another phone's or an old one
+IMAGE_KEY_ID = "21A1981421C6F20A3D0D6A944D80201C9FA8BF67"
+IMAGE_KEY = (
+    "mDMEauEsVBYJKwYBBAHaRw8BAQdASaaO/wfKHteBDs5Vgl22AdmCbzYMF3xP8YX+C/pt1X60FVBsaW5pdXMgUGFrZXRzaWduYXR1coiWBBMWCgA+"
+    "FiEEIaGYFCHG8go9DWqUTYAgHJ+ov2cFAmrhLFQCGwMFCQlmAYAFCwkIBwIGFQoJCAsCBBYCAwECHgECF4AACgkQTYAgHJ+ov2e64gEA7ROSwaZ4"
+    "2xoweuxBXaA2hCAM/jFvjUvQZux4385Ik4AA/A0kTNACTxqSaziLtxb9Woi21sBQVnqp0mLTPZqhNvwA")
+# A latest.json signed longer ago is not taken (tools/downloads.sh sign renews one while there is no new image)
+IMAGE_MAX_AGE = 180 * 86400
+# When the newest latest.json seen of each phone was signed, by codename: an older one is not taken again
+IMAGES_SEEN = os.path.join(DATA_HOME, "pocketarch-installer", "images-seen.json")
 IMAGE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.img(\.zst)?")
 IMAGE_USER = "plinius"
 # An image whose greeter asks for the first PIN or password itself, at the phone's first start
@@ -6052,18 +6064,79 @@ def take_vendor(job, device, source, pins, loop=False):
     return notes
 
 
-def latest_image(index=IMAGE_INDEX):
-    """The newest image on the download server as {"version", "name", "url", "size", "sha256"}, or None if
-    there is none yet. Only an https link on the same server counts, and the name becomes a file name."""
+def signed_by_pocketarch(data, signature):
+    """Whether signature is a detached one over data by IMAGE_KEY: gpgv with that key alone, in a folder of its own."""
+    with tempfile.TemporaryDirectory(prefix="pocketarch-installer-") as folder:
+        paths = []
+        for name, content in (("key.gpg", base64.b64decode(IMAGE_KEY)), ("sig", signature), ("data", data)):
+            paths.append(os.path.join(folder, name))
+            with open(paths[-1], "wb") as f:
+                f.write(content)
+        try:
+            p = subprocess.run(["gpgv", "--homedir", folder, "--status-fd", "1", "--keyring", *paths],
+                               stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+        except FileNotFoundError:
+            raise Failed(_("The program gpgv is missing, which checks the signature of the image. It is in the "
+                           "package gnupg (Debian and Ubuntu: gpgv).")) from None
+    # VALIDSIG, the fingerprint of the key that signed, …, the one of its main key
+    lines = [line.split() for line in p.stdout.decode(errors="replace").splitlines()]
+    return p.returncode == 0 and any(line[:2] == ["[GNUPG:]", "VALIDSIG"] and IMAGE_KEY_ID in (line[2], line[-1])
+                                     for line in lines if len(line) > 2)
+
+
+def images_seen():
+    try:
+        with open(IMAGES_SEEN) as f:
+            seen = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in seen.items() if type(v) is int} if isinstance(seen, dict) else {}
+
+
+def fetch_image_index(index):
+    """latest.json and its signature as the server has them, or None without a latest.json."""
     try:
         with urllib.request.urlopen(index, timeout=30) as r:
-            data = json.loads(r.read(1 << 16))
+            data = r.read(1 << 16)
     except urllib.error.HTTPError as err:
         if err.code == 404:
             return None
         raise
-    if not isinstance(data, dict):
+    try:
+        with urllib.request.urlopen(index + ".sig", timeout=30) as r:
+            return data, r.read(1 << 14)
+    except urllib.error.HTTPError as err:
+        if err.code == 404:
+            return data, b""
+        raise
+
+
+def latest_image(index=IMAGE_INDEX, device="ansuz"):
+    """The newest image for the phone device (its codename) on the download server as {"version", "name", "url",
+    "size", "sha256"}, or None if there is none yet. Nothing in latest.json counts before its signature does
+    (signed_by_pocketarch); then it must be of this phone, not older than IMAGE_MAX_AGE and not older than the
+    newest one seen. Only an https link on the same server counts, and the name becomes a file name."""
+    fetched = fetch_image_index(index)
+    if fetched and not signed_by_pocketarch(*fetched):
+        # An upload replaces the two files one right after the other
+        time.sleep(3)
+        fetched = fetch_image_index(index)
+        if fetched and not signed_by_pocketarch(*fetched):
+            raise Failed(_("The image on the download server has no valid signature of PocketArch, so it is not used. "
+                           "Someone may have changed it. You can still choose a file."))
+    if not fetched:
+        return None
+    try:
+        data = json.loads(fetched[0])
+    except ValueError:
+        data = None
+    if not isinstance(data, dict) or data.get("device") != device or type(data.get("signed")) is not int:
         raise Failed(_("The download server sent something unexpected."))
+    signed, seen = data["signed"], images_seen()
+    if signed < seen.get(device, 0) or signed < time.time() - IMAGE_MAX_AGE:
+        raise Failed(_("The download server offers an image from {date}, which is too old: it may be holding back "
+                       "newer ones. It is not used. You can still choose a file.").format(
+                           date=time.strftime("%Y-%m-%d", time.gmtime(signed))))
     url = data.get("url")
     parts = urllib.parse.urlsplit(url) if isinstance(url, str) else None
     name = os.path.basename(parts.path) if parts else ""
@@ -6072,8 +6145,21 @@ def latest_image(index=IMAGE_INDEX):
             or not IMAGE_NAME_RE.fullmatch(name) or type(size) is not int or not 0 < size < 1 << 40 \
             or not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha):
         raise Failed(_("The download server sent something unexpected."))
+    if signed > seen.get(device, 0):
+        remember_image({**seen, device: signed})
     return {"version": clean_text(str(data.get("version", "")), 40), "name": name, "url": url, "size": size,
             "sha256": sha}
+
+
+def remember_image(seen):
+    """Writes IMAGES_SEEN; a disk that is full keeps nobody from installing."""
+    try:
+        os.makedirs(os.path.dirname(IMAGES_SEEN), mode=0o700, exist_ok=True)
+        with open(IMAGES_SEEN + ".tmp", "w") as f:
+            json.dump(seen, f)
+        os.replace(IMAGES_SEEN + ".tmp", IMAGES_SEEN)
+    except OSError:
+        pass
 
 
 def file_sha256(job, path, size, text):
@@ -10538,10 +10624,10 @@ class ImageSource:
     server, or a file the user chose. The newest one is only looked up at the start; it is downloaded only
     when the user clicks Download (start_download), and is only checked if it is here already. Pages that
     show it register in listeners and get image_changed() and image_progress(). index: the server's
-    latest.json, folder: where its downloads go (see PhoneImageSource)."""
+    latest.json, folder: where its downloads go, device: the codename of the phone (see PhoneImageSource)."""
 
-    def __init__(self, win, index=None, folder=None):
-        self.win = win
+    def __init__(self, win, index=None, folder=None, device="ansuz"):
+        self.win, self.device = win, device
         self.index, self.folder = index or IMAGE_INDEX, folder or IMAGES
         self.image, self.problems, self.checking = None, {}, False
         self.offer, self.offer_error, self.looking = None, "", True
@@ -10553,7 +10639,7 @@ class ImageSource:
             listener.image_changed()
 
     def look(self):
-        in_thread(lambda: latest_image(self.index), self.show_offer)
+        in_thread(lambda: latest_image(self.index, self.device), self.show_offer)
 
     def show_offer(self, offer, error):
         self.looking, self.offer, self.offer_error = False, offer, error or ""
@@ -10727,7 +10813,7 @@ class PhoneImageSource(ImageSource):
     SystemImage.phone_problem), as it does with a file chosen there (see add_simple_install)."""
 
     def __init__(self, win, image_dir):
-        super().__init__(win, IMAGE_SERVER + image_dir + "/latest.json", os.path.join(IMAGES, image_dir))
+        super().__init__(win, IMAGE_SERVER + image_dir + "/latest.json", os.path.join(IMAGES, image_dir), image_dir)
         self.path = None
 
     def check_image(self, path):
