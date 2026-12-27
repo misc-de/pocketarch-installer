@@ -7,7 +7,8 @@
 #   tools/flatpak.sh --remote HOST    builds the architecture that is not this machine's on HOST over SSH
 #                                     (for example an aarch64 phone: natively instead of under qemu); HOST
 #                                     needs flatpak-builder and elfutils, its build state stays in
-#                                     ~/pocketarch-installer-flatpak
+#                                     ~/pocketarch-installer-flatpak. What comes back is checked against
+#                                     the build made here, so both are built
 #   tools/flatpak.sh --release        also publishes them as the release of the current version, together
 #                                     with the archives of tools/archive.sh (for use without Flatpak), and
 #                                     in the signed Flatpak repository on GitHub Pages (tools/pages.sh);
@@ -18,8 +19,13 @@
 #
 # The first build takes a while (protobuf and android-tools from source), later ones reuse them. aarch64
 # runs under qemu-user (package qemu-user-static-binfmt) and is much slower, unless --remote names an
-# aarch64 machine. Its bundle comes back and is signed here; the key never leaves this machine. The
-# rescue ramdisk goes into the Flatpak, so it must be built first (rescue/mkrescue.sh).
+# aarch64 machine. Its app comes back and is signed here; the key never leaves this machine. Before that
+# tools/check-remote-build.py compares it with the one built here: permissions, the Python program, the
+# rescue ramdisk and everything else that is not compiled are the same, or it is refused. The compiled
+# programs (adb, fastboot, ip, ...) cannot be compared: whoever controls HOST decides what they do. For
+# a release take a machine that is trusted like this one, or leave out --remote.
+#
+# The rescue ramdisk goes into the Flatpak, so it must be built first (rescue/mkrescue.sh).
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -47,7 +53,7 @@ while (($#)); do
 			remote=$2
 			shift
 			;;
-		-h|--help) sed -n '2,22p' "$0" | sed 's/^# \?//'; exit 0 ;;
+		-h|--help) sed -n '2,28p' "$0" | sed 's/^# \?//'; exit 0 ;;
 		*) die "unknown option $1, see --help" ;;
 	esac
 	shift
@@ -70,6 +76,9 @@ if [[ -n $remote ]]; then
 	remote_arch=$(ssh -o BatchMode=yes "$remote" 'command -v flatpak-builder eu-strip >/dev/null && flatpak --default-arch') ||
 		die "$remote is not reachable over SSH or lacks flatpak-builder or eu-strip (elfutils)"
 	[[ $remote_arch != "$native" ]] || die "$remote builds $native as this machine does, --remote is not needed"
+	# Built here first: what comes back is checked against it
+	((${#arches[@]} == 2)) || die "--remote builds both architectures, leave out --arch"
+	arches=("$native" "$remote_arch")
 fi
 for arch in "${arches[@]}"; do
 	[[ $arch == "$native" ]] || [[ $arch == "${remote_arch:-}" ]] || [[ -r /proc/sys/fs/binfmt_misc/qemu-$arch ]] ||
@@ -104,10 +113,32 @@ build_remote() {
 			--arch=$arch --state-dir=../state --repo=../repo ../app-$arch $id.yaml
 		flatpak build-bundle --arch=$arch --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
 			../repo ../$id-$arch.flatpak $id"
-	rsync -a "$remote:$remote_dir/$id-$arch.flatpak" "$bundle"
-	# Into the local repository and its summary, from which the release signs it as it does with what was
+	# Into a repository of its own: a bundle says itself which refs it brings, also that of the app
 	# built here
-	flatpak build-import-bundle "$out/repo" "$bundle"
+	local incoming=$out/incoming ref=app/$id/$arch/master compiled
+	rm -rf "$incoming"
+	mkdir "$incoming"
+	rsync -a "$remote:$remote_dir/$id-$arch.flatpak" "$incoming/app.flatpak"
+	[[ -f $incoming/app.flatpak && ! -L $incoming/app.flatpak ]] || die "$remote sent no bundle"
+	ostree init --repo="$incoming/repo" --mode=archive-z2
+	flatpak build-import-bundle --no-update-summary "$incoming/repo" "$incoming/app.flatpak"
+	compiled=$(tools/check-remote-build.py "$id" "$out/repo" "$native" "$incoming/repo" "$arch") ||
+		die "nothing of the build on $remote was taken over, it is left in $incoming"
+	msg "The build from $remote matches the one made here, except for its compiled programs. What these do
+    is up to $remote, no check here can tell:"
+	# shellcheck disable=SC2001
+	sed 's/^/      /' <<< "$compiled" >&2
+	ostree --repo="$out/repo" pull-local "$incoming/repo" "$ref"
+	rm -rf "$incoming"
+	# The file for the release is packed here too: one from there could name another repository and
+	# key for the updates
+	pack "$arch" "$bundle"
+}
+
+pack() {
+	msg "Packing $2"
+	flatpak build-bundle --arch="$1" --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+		"$out/repo" "$2" "$id"
 }
 
 mkdir -p "$out"
@@ -126,9 +157,7 @@ for arch in "${arches[@]}"; do
 	# it would protect, it only installs new ones.
 	flatpak-builder --force-clean --user --install-deps-from=flathub --disable-updates --disable-rofiles-fuse \
 		--arch="$arch" --state-dir="$out/state" --repo="$out/repo" "$out/app-$arch" "$id.yaml"
-	msg "Packing $bundle"
-	flatpak build-bundle --arch="$arch" --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-		"$out/repo" "$bundle" "$id"
+	pack "$arch" "$bundle"
 	msg "Done: $bundle ($(du -h "$bundle" | cut -f1))"
 	bundles+=("$bundle")
 done

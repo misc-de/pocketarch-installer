@@ -3384,6 +3384,168 @@ check("leftover unpacked images and copies go at the start, the rescue image, ot
       and os.path.exists(pathlib.Path(app.CACHE, "rescue-init_boot.img")))
 
 
+# ssh to whatever answers at the phone's address: nothing of this PC goes along, whatever the user's own ssh
+# configuration allows for every host
+if shutil.which("ssh"):
+    generous = tmp / "ssh_config"
+    generous.write_text("Host *\n  ForwardAgent yes\n  ForwardX11 yes\n  ForwardX11Trusted yes\n"
+                        "  PermitLocalCommand yes\n  LocalCommand touch /nowhere\n"
+                        "  RemoteForward 9999 localhost:22\n  LocalForward 9998 localhost:22\n  DynamicForward 9997\n")
+    for access in (app.SshAccess("192.0.2.1", "root", link="test0"),
+                   app.SshAccess("192.0.2.1", "root", 2222, usbnet=False)):
+        command = access.command("true")
+        said = subprocess.run([command[0], "-G", "-F", str(generous), *command[1:]], capture_output=True, text=True)
+        options = dict(line.partition(" ")[::2] for line in said.stdout.splitlines())
+        check("ssh forwards neither agent nor display nor ports, and runs nothing here",
+              said.returncode == 0 and options["hostname"] == "192.0.2.1" and options["forwardagent"] == "no"
+              and options["forwardx11"] == "no" and options["permitlocalcommand"] == "no"
+              and options["clearallforwardings"] == "yes")
+else:
+    print("  skipped: the options of ssh (no ssh)")
+
+
+# The copies of systems on this PC (state.json): signed like the backups, others shown with a warning
+app.GLib.idle_add = lambda function, *args: function(*args)
+app.CHUNK, real_chunk = 1 << 16, app.CHUNK
+copies_base = tmp / "copies"
+system_data = bytes(range(256)) * 1024 + b"the end"
+place = {"file": "rom0.conf", "title": "Ubuntu Touch", "raw": ["title Ubuntu Touch", "linux rom0/zImage"],
+         "system": {"number": 2}, "data": {"number": 3}}
+state = app.new_state(types.SimpleNamespace(serial="S1"), str(copies_base), "copy", [place])
+image_path = pathlib.Path(state["folder"], "partition-2.img.zst")
+
+
+def store_image(data):
+    image_path.unlink(missing_ok=True)
+    with app.zstd_writer(str(image_path)) as f:
+        f.write(data)
+
+
+store_image(system_data)
+state["partitions"]["2"] = {"file": image_path.name, "bytes": len(system_data), "start": 1, "sectors": 2, "opaque": True,
+                            "sha256": hashlib.sha256(system_data).hexdigest()}
+app.save_state(state)
+state_file = pathlib.Path(state["folder"], app.STATE)
+written = json.loads(state_file.read_text())
+load = lambda: app.load_states(str(copies_base), "S1")
+check("a copy made here is signed, without its folder and without the app's own note",
+      load()[0]["made_here"] and "hmac" in written and not {"folder", "made_here"} & set(written))
+moved = tmp / "copies-moved"
+copies_base.rename(moved)
+check("a backup folder that moved keeps its copies valid",
+      app.load_states(str(moved), "S1")[0]["made_here"] and app.load_states(str(moved), "S1")[0]["folder"].startswith(str(moved)))
+moved.rename(copies_base)
+for name, change in (("another boot entry", {"places": [dict(written["places"][0], raw=["linux evil"])]}),
+                     ("another checksum", {"partitions": {"2": dict(written["partitions"]["2"], sha256="0" * 64)}}),
+                     ("no signature, as from an earlier version", {"hmac": None}),
+                     ("no signature, but a claim", {"hmac": None, "made_here": True})):
+    state_file.write_text(json.dumps({k: v for k, v in (written | change).items() if v is not None}))
+    check(f"{name}: still there, but not as made here", [s["made_here"] for s in load()] == [False])
+foreign = load()[0]
+foreign["written"].append(2)
+app.save_state(foreign)
+check("going on with it does not sign it", load()[0]["written"] == [2] and not load()[0]["made_here"]
+      and "hmac" not in json.loads(state_file.read_text()))
+
+
+class CopyAccess(WayBackAccess):
+    """Takes each block before the next is read, so that the test sees what got to the phone."""
+    def __init__(self, on_write=lambda: None):
+        self.on_write, self.got, self.killed = on_write, bytearray(), False
+
+    def writer(self, path):
+        access = self
+
+        class Stdin:
+            def write(self, data):
+                access.got += data
+                access.on_write()
+
+            def close(self):
+                pass
+
+        return types.SimpleNamespace(stdin=Stdin(), stderr=io.BytesIO(), wait=lambda: 0, poll=lambda: None,
+                                     kill=lambda: setattr(access, "killed", True))
+
+    def checksum(self, path, size, job=None, moved=None):
+        return hashlib.sha256(self.got).hexdigest()
+
+
+def write_copy(access):
+    try:
+        app.write_saved(app.Job(Page()), access, state, 2, {"name": "mmcblk0p2", "number": 2, "size": 1 << 20}, 0, 1)
+    except app.Failed as e:
+        return str(e)
+    return ""
+
+
+access = CopyAccess()
+check("a copy is written whole", write_copy(access) == "" and access.got == system_data)
+evil = b"evil" * (len(system_data) // 4) + b"xyz"
+packed_evil = app.zstd.compress(evil)
+
+
+def swap_image():
+    # In place, as somebody else on a share would: the app has the file open
+    with open(image_path, "r+b") as f:
+        f.truncate(0)
+        f.write(packed_evil)
+
+
+noise = os.urandom(8 << 16)
+store_image(noise)
+state["partitions"]["2"].update(bytes=len(noise), sha256=hashlib.sha256(noise).hexdigest())
+access = CopyAccess(swap_image)
+problem = write_copy(access)
+check("an image changed after its check: nothing of it gets to the phone, and writing ends",
+      "changed while it was being written" in problem and access.killed and noise.startswith(bytes(access.got)))
+for name, data in (("another image", evil), ("a longer one", noise + b"more"), ("a shorter one", noise[:-1])):
+    store_image(data)
+    access = CopyAccess()
+    check(f"{name} is refused before writing", "Nothing was written" in write_copy(access) and not access.got)
+image_path.unlink()
+image_path.symlink_to(state_file)
+check("a link in place of the image too", "Nothing was written" in write_copy(CopyAccess()))
+app.CHUNK, app.GLib.idle_add = real_chunk, real_idle
+
+if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") == "broadway":
+    asked, ran, real_alert = [], [], app.alert
+    app.alert = lambda parent, heading, body, responses, callback=None, *args, **kw: asked.append((heading, body, callback))
+    manager = types.SimpleNamespace(win=None, device=None, run_operation=lambda title, *args: ran.append(title))
+
+    def copy_row(state):
+        group = app.Adw.PreferencesGroup()
+        app.ChangePage.add_copy_row(manager, group, state, card)
+        return next(w for w in widgets(group) if isinstance(w, app.Adw.ActionRow))
+
+    for kind, extra in (("copy", {}), ("internal", {"changed": True}), ("swap", {})):
+        for made_here in (True, False):
+            asked.clear(), ran.clear()
+            shown = copy_row({"kind": kind, "created": "2026-01-01", "places": [place], "made_here": made_here, **extra})
+            shown.emit("activated")
+            warned = any("cannot confirm" in body for _heading, body, _callback in asked)
+            check(f"{kind}, made here {made_here}: a warning only if not, before anything is written",
+                  ("Not confirmed" in shown.get_subtitle()) != made_here and warned != made_here
+                  and (ran == [] or (kind == "swap" and made_here)))
+            if asked:
+                asked[0][2]("cancel")
+                check("cancelled, nothing runs", not ran)
+                asked[0][2]("go" if kind == "swap" else "back")
+                check("confirmed, it runs", len(ran) == 1)
+    store = tmp / "confirmed"
+    image_backup("09:00", images), image_backup("08:00", images, sign=False)
+    for backup in app.list_backups(str(store)):
+        expected = backup.path.endswith("0800")
+        asked.clear()
+        backup_page = app.BackupPage(types.SimpleNamespace(scanner=types.SimpleNamespace(visible=lambda: [])), backup)
+        check("a backup says when it is not confirmed as made here",
+              ("Not confirmed as made on this PC" in texts(backup_page)) == expected)
+        backup_page.target, backup_page.entries = lambda: way_phone, lambda: backup.entries[:1]
+        backup_page.on_restore(None)
+        check("and asks so before it is restored", ("cannot confirm" in asked[0][1]) == expected)
+    app.alert = real_alert
+
+
 # A backup packed on the phone (zstd in the rescue system): here the "phone" is this computer's shell
 if shutil.which("zstd") and shutil.which("sh"):
     local = app.SshAccess("192.0.2.1", "root", link="test0")

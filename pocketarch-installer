@@ -1605,7 +1605,10 @@ class SshAccess(ShellAccess):
         self._packs = None
 
     def command(self, remote):
-        cmd = ["ssh", "-p", str(self.port), "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=10",
+        # Whatever answers there gets no way back into this PC, also when the user's own ssh configuration
+        # has one for every host: no agent (-a), no display (-x), no other forwarding, no local command
+        cmd = ["ssh", "-a", "-x", "-o", "ClearAllForwardings=yes", "-o", "PermitLocalCommand=no",
+               "-p", str(self.port), "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=10",
                "-o", "BatchMode=" + ("no" if self.password else "yes")]
         if self.usbnet:
             # Every phone on the cable has the same address, so host keys inevitably change
@@ -3221,6 +3224,14 @@ def signed_here(data):
                                                                       manifest_mac(data, key).encode())
 
 
+# For what signed_here does not confirm: backups and the copies of systems are shown and can be written all
+# the same, because those from before the signature have none, but only after this warning
+NOT_CONFIRMED = N_("This app cannot confirm that this was made on this PC and not changed since. That is so for "
+                   "backups and copies from earlier versions of the app and from other computers, but also if "
+                   "someone else who can write to the backup folder changed it. It decides what runs on the "
+                   "phone: only continue if you know where it comes from.")
+
+
 def valid_entries(entries):
     """The usable entries of a manifest's partition list: a valid and unique name (see NAME_RE), a size
     and a SHA-256 checksum, text fields as text. Anything else is dropped."""
@@ -4414,7 +4425,8 @@ def with_small_source(access, source, target, work):
 
 # A copy on the PC: <backups>/Systems_<serial>/<time>/ with state.json and one .img.zst per partition.
 # state.json says what is finished, so that a swap can go on where it stopped. These folders have no
-# manifest.json, so they do not appear among the backups and are not offered for restoring.
+# manifest.json, so they do not appear among the backups and are not offered for restoring. state.json is
+# signed like a manifest: with "made_here" unset (only in memory, see load_states) the user is warned first.
 STATE = "state.json"
 
 
@@ -4423,6 +4435,7 @@ def new_state(device, base, kind, places):
     folder = os.path.join(base, safe_name(f"Systems_{device.serial or 'unknown'}"), stamp)
     os.makedirs(folder, mode=0o700)
     state = {"kind": kind, "serial": device.serial, "folder": folder, "created": stamp, "done": False, "app": APP_NAME,
+             "made_here": True,
              "places": [{"file": p["file"], "title": p["title"], "raw": p["raw"],
                          "system": p["system"]["number"], "data": p["data"]["number"]} for p in places],
              "partitions": {}, "written": []}
@@ -4432,8 +4445,13 @@ def new_state(device, base, kind, places):
 
 def save_state(state):
     path = os.path.join(state["folder"], STATE)
+    # Not the folder: a backup folder that moved stays valid. A state this PC did not sign stays unsigned,
+    # whatever is noted in it
+    data = {k: v for k, v in state.items() if k not in ("folder", "made_here", "hmac")}
+    if state["made_here"]:
+        sign_manifest(data)
     with create_private(path + ".tmp", "w") as f:
-        json.dump(state, f, indent=1)
+        json.dump(data, f, indent=1)
         f.flush()
         os.fsync(f.fileno())
     os.replace(path + ".tmp", path)
@@ -4441,7 +4459,8 @@ def save_state(state):
 
 
 def load_states(base, serial):
-    """The copies of this phone on this PC, newest first; what cannot be read is left out."""
+    """The copies of this phone on this PC, newest first; what cannot be read is left out. "made_here" says
+    whether this PC signed them (see signed_here); no word in the file itself counts for that."""
     states = []
     for folder in subdirs(os.path.join(base, safe_name(f"Systems_{serial or 'unknown'}"))):
         try:
@@ -4450,6 +4469,7 @@ def load_states(base, serial):
         except (OSError, ValueError, RecursionError):
             continue
         if isinstance(state, dict) and state.get("serial") == serial and isinstance(state.get("partitions"), dict):
+            state["made_here"] = signed_here(state)
             # Where it is now counts, not where it was when written
             state["folder"] = folder
             states.append(state)
@@ -4489,23 +4509,59 @@ def save_partition(job, access, state, part, limit_to, done, total):
     return with_small_source(access, part, part, work) if not part.get("fs") else work(part["fs"]["bytes"])
 
 
+def read_block(f):
+    """The next CHUNK bytes of f, less only at its end."""
+    block = bytearray()
+    while len(block) < CHUNK and (data := f.read(CHUNK - len(block))):
+        block += data
+    return bytes(block)
+
+
 def write_saved(job, access, state, source_number, target, done, total):
-    """Writes a saved partition to target, checked first against its checksum. Returns done."""
+    """Writes a saved partition to target, checked first against its checksum. On a stick or share the file could
+    change after that check, so each block is compared again before it is sent: only what was checked gets
+    to the phone, without a second copy of the whole image on this PC. Returns done."""
     saved = state["partitions"][str(source_number)]
     path = os.path.join(state["folder"], os.path.basename(saved["file"]))
     if saved["bytes"] > target["size"]:
         raise Failed(_("The copy of partition {number} does not fit.").format(number=source_number))
-    hasher = hashlib.sha256()
-    with zstd.open(path, "rb") as f:
-        while chunk := f.read(CHUNK):
-            job.check()
-            hasher.update(chunk)
-    if hasher.hexdigest() != saved["sha256"]:
+    try:
+        raw = open_regular(path)
+    except OSError as err:
         raise Failed(_("The copy of partition {number} on this PC is damaged. Nothing was written from it.").format(
-            number=source_number))
-    text = _("Writing partition {number}").format(number=target["number"])
-    with zstd.open(path, "rb") as f:
-        done, _sha = send_to_partition(job, access, f.read, target, saved["bytes"], done, total, text)
+            number=source_number)) from err
+    with raw:
+        hasher, size, blocks = hashlib.sha256(), 0, []
+        try:
+            with zstd.open(raw, "rb") as f:
+                # Never much more than it should hold: a manipulated file could unpack endlessly
+                while size <= saved["bytes"] and (block := read_block(f)):
+                    job.check()
+                    hasher.update(block)
+                    blocks.append(hashlib.sha256(block).digest())
+                    size += len(block)
+        except (OSError, EOFError, zstd.ZstdError):
+            size = -1
+        if size != saved["bytes"] or hasher.hexdigest() != saved["sha256"]:
+            raise Failed(_("The copy of partition {number} on this PC is damaged. Nothing was written from it.").format(
+                number=source_number))
+        raw.seek(0)
+        checked = iter(blocks)
+        with zstd.open(raw, "rb") as f:
+            def read(_size):
+                try:
+                    block = read_block(f)
+                except (OSError, EOFError, zstd.ZstdError):
+                    block = b""
+                if hashlib.sha256(block).digest() != next(checked, None):
+                    job.proc.kill()
+                    raise Failed(_("The copy of partition {number} changed while it was being written. Partition "
+                                   "{target} on the phone is incomplete now.").format(
+                                       number=source_number, target=target["number"]))
+                return block
+
+            done, _sha = send_to_partition(job, access, read, target, saved["bytes"], done, total,
+                                           _("Writing partition {number}").format(number=target["number"]))
     finish_filesystem(access, target, saved.get("opaque"))
     return done
 
@@ -7703,6 +7759,11 @@ class BackupPage(Adw.NavigationPage):
                              (_("Created"), backup.created_text()),
                              (_("Size on disk"), size_text(backup.disk_size())), (_("Folder"), backup.path)):
             info.add(info_row(title, value))
+        self.made_here = signed_here(backup.data)
+        if not self.made_here:
+            r = row(_("Not confirmed as made on this PC"), _(NOT_CONFIRMED))
+            r.add_prefix(Gtk.Image(icon_name="dialog-warning-symbolic", css_classes=["warning"]))
+            info.add(r)
         if not backup.complete:
             r = row(_("Incomplete"), _("This backup was interrupted. Only the listed partitions were saved."))
             r.add_prefix(Gtk.Image(icon_name="dialog-warning-symbolic"))
@@ -7884,6 +7945,8 @@ class BackupPage(Adw.NavigationPage):
         if not same_phone(self.backup, device):
             body += "\n\n" + _("Note: this backup was made on a different phone (serial number {serial}).").format(
                 serial=self.backup.device.get("serial") or "–")
+        if not self.made_here:
+            body += "\n\n" + _(NOT_CONFIRMED)
         critical = [e["name"] for e in entries if is_critical(e["name"])]
         confirm = None
         if critical:
@@ -9613,16 +9676,32 @@ class ChangePage(FollowingPage):
 
     def add_copy_row(self, group, state, card):
         titles = " · ".join(str(p.get("title") or "") for p in state.get("places", []))
+        # What this PC did not sign says so, here and before anything is written from it
+        made_here = state["made_here"]
+        created = str(state.get("created", "")) + ("" if made_here else " · " + _("Not confirmed as made on this PC"))
+        warning = "" if made_here else "\n\n" + _(NOT_CONFIRMED)
+
+        def icon(name):
+            return Gtk.Image(icon_name=name) if made_here else Gtk.Image(
+                icon_name="dialog-warning-symbolic", css_classes=["warning"])
+
         if state.get("kind") == "swap" and not state.get("done"):
-            r = row(_("Unfinished swap: {titles}").format(titles=titles), str(state.get("created", "")), activatable=True)
+            r = row(_("Unfinished swap: {titles}").format(titles=titles), created, activatable=True)
             r.add_prefix(Gtk.Image(icon_name="dialog-warning-symbolic", css_classes=["warning"]))
-            r.connect("activated", lambda _r: self.run_operation(
-                _("Swapping systems"), "object-flip-horizontal-symbolic",
-                lambda job: run_swap(job, self.device, card, state), _("The systems have swapped places"),
-                _("Restart the phone and check that both start. The copies stay on this PC until you delete them.")))
+
+            def swap_on(rid):
+                if rid == "go":
+                    self.run_operation(
+                        _("Swapping systems"), "object-flip-horizontal-symbolic",
+                        lambda job: run_swap(job, self.device, card, state), _("The systems have swapped places"), _(
+                            "Restart the phone and check that both start. The copies stay on this PC until you delete "
+                            "them."))
+            r.connect("activated", lambda _r: swap_on("go") if made_here else alert(
+                self.win, _("Unfinished swap: {titles}").format(titles=titles), _(NOT_CONFIRMED),
+                [("cancel", _("Cancel")), ("go", _("Continue"))], swap_on, Adw.ResponseAppearance.DESTRUCTIVE))
         elif state.get("kind") == "copy":
-            r = row(titles, str(state.get("created", "")), activatable=True)
-            r.add_prefix(Gtk.Image(icon_name="document-revert-symbolic"))
+            r = row(titles, created, activatable=True)
+            r.add_prefix(icon("document-revert-symbolic"))
 
             def put_back(_row):
                 def response(rid):
@@ -9631,12 +9710,12 @@ class ChangePage(FollowingPage):
                                            lambda job: run_put_back(job, self.device, card, state),
                                            _("The system is back"), _("Restart the phone and check that it starts."))
                 alert(self.win, _("Put {name} back?").format(name=titles), _(
-                    "What is on its partitions now will be overwritten."), [("cancel", _("Cancel")), ("back", _("Put back"))],
-                      response, Adw.ResponseAppearance.DESTRUCTIVE)
+                    "What is on its partitions now will be overwritten.") + warning,
+                      [("cancel", _("Cancel")), ("back", _("Put back"))], response, Adw.ResponseAppearance.DESTRUCTIVE)
             r.connect("activated", put_back)
         elif state.get("kind") == "internal" and state.get("changed") and not state.get("restored"):
-            r = row(_("Partition table from before the places on the phone"), str(state.get("created", "")), activatable=True)
-            r.add_prefix(Gtk.Image(icon_name="document-revert-symbolic"))
+            r = row(_("Partition table from before the places on the phone"), created, activatable=True)
+            r.add_prefix(icon("document-revert-symbolic"))
 
             def back_table(_row):
                 def response(rid):
@@ -9647,7 +9726,8 @@ class ChangePage(FollowingPage):
                                                "Volla OS will be formatted when you write the original back."))
                 alert(self.win, _("Put the partition table back?"), _(
                     "The places on the phone and the systems on them are gone afterwards, and Volla OS is formatted once "
-                    "more."), [("cancel", _("Cancel")), ("back", _("Put back"))], response, Adw.ResponseAppearance.DESTRUCTIVE)
+                    "more.") + warning, [("cancel", _("Cancel")), ("back", _("Put back"))], response,
+                      Adw.ResponseAppearance.DESTRUCTIVE)
             r.connect("activated", back_table)
         elif state.get("kind") == "internal":
             return

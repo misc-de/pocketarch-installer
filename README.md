@@ -260,6 +260,16 @@ All of them work over USB only. The app shows the one that can read if a phone a
 A backup is a folder with `manifest.json` and one `<name>.img.zst` per partition. The SHA-256 checksum
 covers the raw data and is compared before and after restoring.
 
+Manifests, and the `state.json` of the copies the app keeps of systems on the memory card, carry a signature
+with a random key of this PC (`~/.config/pocketarch-installer/manifest.key`), so a backup folder on a stick or
+share cannot pass off somebody else's files as this PC's. What has no valid one (made by an earlier version or
+on another PC, or changed since) can still be written, after a warning; the app itself never picks it for the
+way back or for the kernel of the rescue system.
+
+Phones on the USB network all share one address, so their SSH host keys cannot be checked. The app therefore
+gives nothing of the PC to what answers there: no SSH agent, no display, no forwarded ports and no local
+command, also when `~/.ssh/config` allows them for every host.
+
 ## Renamed from `plinius-backup`
 
 Up to version 0.7 the project was called `plinius-backup`. On its first start the app moves
@@ -402,6 +412,12 @@ tools/flatpak.sh --release       # both, and publishes them as the release of th
 tools/archive.sh                 # build/release/pocketarch-installer.tar.gz and .zip, for use without Flatpak
 ```
 
+What comes back from `--remote HOST` is compared with the build made here before anything else happens
+to it (`tools/check-remote-build.py`): the permissions of the sandbox, the app itself, the rescue ramdisk and
+every other file that is not compiled must be the same. The compiled programs (adb, fastboot, ip and their
+helpers) cannot be compared, so whoever controls HOST decides what these do on the computers of the
+aarch64 users.
+
 The repository is signed with a key of its own in `~/.local/share/pocketarch-installer-flatpak`; its public half is
 `eu.pocketarch.Installer.gpg` and the `GPGKey` of `eu.pocketarch.Installer.flatpakrepo`, and `tools/flatpak.sh` refuses a
 release when they differ. The signed repository is kept in `build/flatpak/public`, and `tools/pages.sh`
@@ -414,6 +430,7 @@ and its tools in `build/rescue/`, where the app and `install.sh` look for them.
 
 ```sh
 tests/test-install.sh   # installer and uninstaller, in throw-away folders
+tests/test-flatpak-remote.sh  # what tools/flatpak.sh takes over from another build host, with a small app
 tests/test-guide.py     # the logic of the guided flow, the installation and the way back, without a phone
 rescue/test-rescue.sh   # the rescue system, in QEMU
 rescue/test-systems.sh  # installing, moving and swapping, setting up a card and the PIN, the way back to Volla OS, in QEMU with an emulated SD card

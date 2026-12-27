@@ -256,6 +256,8 @@ ok("the entry has its new title and keeps everything else, owner and mode as the
 states = app.load_states(base, device.serial)
 if len(states) != 1 or states[0]["kind"] != "copy" or not states[0]["done"] or set(states[0]["partitions"]) != {"2"}:
     fail(f"copy: {states}")
+if not states[0]["made_here"]:
+    fail("the copy is not signed by this PC")
 if app.list_backups(base):
     fail("a copy appears among the backups")
 ok("the old system is kept on the PC, and not offered as a backup")
