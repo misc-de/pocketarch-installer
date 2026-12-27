@@ -3,7 +3,7 @@
 A GTK4/libadwaita app for the PC that installs PocketArch on a Volla Phone Plinius in one go: onto the
 memory card next to Volla OS, or instead of Volla OS, and leads back to Volla OS or Ubuntu Touch. Under **Advanced** it detects a phone connected
 over USB-C, backs up its partitions and flashes them, unlocks its bootloader and starts a rescue system on it. It supports the Volla Phone Plinius (Plus) and the FuriLabs FLX1/FLX1s, and under **Advanced** the
-Motorola Edge 50 Ultra (see below); other phones with GPT partition names are handled as "unknown phone".
+Motorola Edge 50 Ultra and Edge 50 Neo (see below); other phones with GPT partition names are handled as "unknown phone".
 
 fastboot cannot read partitions, so the app can boot a small **rescue system** on the phone. It
 reaches the phone over the USB network and mounts nothing, which makes a backup consistent and lets
@@ -241,6 +241,20 @@ and bootloader". What its pages do, as the phone behaved:
   devices; only fastboot needs fastbootd for them. An image names the phone it is made for
   (`/usr/share/plinius-boot/device`, made by the Volla project's `image/mkimage.sh`; one without it is a
   Plinius image), and its boot images go to no other phone.
+
+- **Without root** nothing on a Motorola gives out its `init_boot`, and without the original the app writes no
+  rescue system. Its pages then ask for the unpacked Motorola package of exactly the build on the phone
+  (compared with the bootloader's `ro.build.fingerprint`), keep its `init_boot` with the checksum the package's
+  own `vbmeta` has for it, and write nothing of it. After writing a whole package the app keeps it by itself.
+  A package that erases data of the modem (MediaTek: `nvdata`) says so before it is written.
+
+## Motorola Edge 50 Neo
+
+The Edge 50 Neo (`vienna`, MediaTek MT6878) takes the same way, but none of it has run on the phone yet, and
+there is no image for it. What its bootloader can do is not known, so the app expects no more of it than of the
+Plinius's: the rescue system goes into `init_boot`. The original goes back from the bootloader, and its
+checksum is known from the package before the rescue system starts for the first time, so the phone finds back to
+Android even if the rescue system does not start on it.
 
 If the PC's kernel log shows the USB link failing during a backup, restore or firmware (a port shut down for
 interference, "EMI"), the error names the cable and the port as the likely cause.

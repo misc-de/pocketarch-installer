@@ -198,7 +198,7 @@ if zstd is None:
 APP_ID = "eu.pocketarch.Installer"
 # A proper name, not translated
 APP_NAME = "PocketArch Installer"
-VERSION = "0.58"
+VERSION = "0.59"
 HERE = os.path.dirname(os.path.realpath(__file__))
 # Data lies next to the bin folder: /usr/share for the package, ~/.local/share after install.sh,
 # /app/share in the Flatpak
@@ -326,7 +326,7 @@ GROUPS = {
 GROUP_ORDER = (UNIQUE, BOOT, SYSTEM, DATA, SDCARD, OTHER)
 DEFAULT_GROUPS = {UNIQUE, BOOT}
 UNIQUE_NAMES = {"nvdata", "nvcfg", "nvram", "protect1", "protect2", "proinfo", "persist", "seccfg",
-                "otp", "sec1", "frp", "efuse",
+                "otp", "sec1", "frp", "efuse", "md_sec",
                 # Qualcomm: the modem's file system (IMEI, calibration) and its copies; Motorola: hardware
                 # and factory data
                 "modemst1", "modemst2", "fsg", "fsc", "devinfo", "prodpersist", "hw", "utags", "utagsBackup",
@@ -338,7 +338,7 @@ OTHER_NAMES = {"mrdump", "expdb", "flashinfo", "debug", "log"}
 # anti-rollback (the phone never starts again), and an old seccfg locks the bootloader again.
 # Restoring them requires explicit confirmation.
 CRITICAL_NAMES = {"lk", "tee", "gz", "sspm", "scp", "spmfw", "mcupm", "dpm", "pi_img", "vbmeta",
-                  "vbmeta_system", "vbmeta_vendor", "seccfg", "efuse", "otp", "sec1",
+                  "vbmeta_system", "vbmeta_vendor", "seccfg", "efuse", "efuseBackup", "otp", "sec1",
                   # Qualcomm's boot chain and secure world; devinfo holds whether the bootloader is unlocked
                   "xbl", "xbl_config", "xbl_ramdump", "abl", "uefi", "tz", "hyp", "devcfg", "keymaster", "aop",
                   "aop_config", "qupfw", "uefisecapp", "shrm", "cpucp", "cpucp_dtb", "storsec", "prov", "devinfo",
@@ -439,6 +439,13 @@ PROFILES = (
     Profile("motorola-ctwo", "Motorola Edge 50 Ultra", codenames=("ctwo",), models=("edge 50 ultra",),
             rescue_partition="init_boot", unlock="motorola", memory_rescue=False, back_from_rescue=True,
             own_storage=True, image_dir="ctwo"),
+    # MediaTek MT6878 as in the Plinius, A/B, no memory card; Android says device "vienna". From its firmware, not
+    # tried on the phone yet: whether its lk knows "fastboot boot" and whether it writes init_boot itself. So
+    # nothing is asked of it that the lk of the Plinius cannot do, and the original goes back from the bootloader:
+    # it is Motorola's own image (see keep_firmware_original), so it goes back even if the rescue system never starts.
+    Profile("motorola-vienna", "Motorola Edge 50 Neo", codenames=("vienna",), models=("edge 50 neo",),
+            rescue_partition="init_boot", unlock="motorola", memory_rescue=False, own_storage=True,
+            image_dir="vienna"),
 )
 
 
@@ -1141,6 +1148,13 @@ def bootloader_open(device):
     if state:
         return state == "orange"
     return {"0": True, "1": False}.get(device.info.get("flash_locked", ""))
+
+
+def wants_bootloader(device):
+    """Whether the phone is in fastboot mode without telling if it is unlocked, so that its bootloader has to be
+    opened first: fastbootd of a locked Motorola, which looks the same from here but says nothing (measured on the
+    Edge 50 Neo: "Unknown variable" for all but is-userspace)."""
+    return device.mode == "fastboot" and bool(device.access) and bootloader_open(device) is None
 
 
 # Runs on the phone as root and changes nothing: the memory card by its numbers, because the Volla Boot
@@ -1853,6 +1867,7 @@ class FastbootAccess:
         userspace = self.vars.get("is-userspace") == "yes"
         return {
             "codename": self.vars.get("product", ""),
+            "model": "" if self.vars.get("product") else usb_product(self.serial),
             "serial": self.vars.get("serialno") or self.serial,
             "slot": self.vars.get("current-slot", ""),
             "os": "fastbootd" if userspace else _("Bootloader"),
@@ -1898,6 +1913,18 @@ class FastbootAccess:
                 if self.userspace:
                     return
         raise Failed(_("The phone did not come back in fastbootd. Start the bootloader again and try once more."))
+
+    def wait_bootloader(self, timeout=60):
+        """Restart from fastbootd into the bootloader and wait until the phone is back in fastboot mode or the time
+        is up; what it is in then shows on the next look (see Scanner.refresh)."""
+        run(self.fb("reboot", "bootloader"), timeout=30)
+        deadline, gone = time.monotonic() + timeout, False
+        while time.monotonic() < deadline:
+            time.sleep(1)
+            here = self.serial in fastboot_devices()
+            if gone and here:
+                return
+            gone = gone or not here
 
     def flash(self, name, path):
         return subprocess.Popen(self.fb("flash", name, path), stdin=subprocess.DEVNULL,
@@ -1974,6 +2001,19 @@ def mtk_usb():
     return found
 
 
+def usb_product(serial, sysfs="/sys/bus/usb/devices"):
+    """The product name a phone gives itself on USB, by its serial number, or "". fastbootd of a locked Motorola
+    answers no question but is-userspace, and this name still tells which phone it is."""
+    for path in glob.glob(os.path.join(sysfs, "*", "serial")):
+        try:
+            with open(path) as f, open(os.path.join(os.path.dirname(path), "product")) as g:
+                if serial and f.read().strip() == serial:
+                    return clean_text(g.read().strip(), 60)
+        except OSError:
+            pass
+    return ""
+
+
 def usbnet_link():
     """The USB network interface through which the PC reaches the phones' address, as "name:index",
     or None. Only a direct route over a USB network adapter counts: a normal network that happens to
@@ -2037,6 +2077,8 @@ def probe_fastboot(serial):
     if access.vars.get("unlocked") == "no":
         access.unlock_ability = access.get_unlock_ability()
         problem = _("The bootloader is locked. Unlock it to start the rescue system or restore backups.")
+    elif access.vars.get("unlocked") != "yes" and access.userspace:
+        problem = _("The phone is in fastbootd. Open its bootloader to go on.")
     elif not access.can_write:
         problem = _("The bootloader does not report whether it is unlocked. Restoring is not possible.")
     return Device("fastboot:" + serial, "fastboot", access, access.info(), problem)
@@ -2580,6 +2622,9 @@ class Firmware:
 
     size = property(lambda self: sum(os.path.getsize(self.path(f)) for _op, _p, _a, f, _m in self.steps if f))
     erases_data = property(lambda self: any(op == "erase" and p == "userdata" for op, p, _a, _f, _m in self.steps))
+    # Device identity it erases (MediaTek: nvdata, which the modem fills again from nvram)
+    erases_unique = property(lambda self: [p for op, p, _a, _f, _m in self.steps if op == "erase"
+                                           and group_of(p) == UNIQUE])
 
 
 def read_flashfile(folder):
@@ -2621,13 +2666,31 @@ def read_flashfile(folder):
     return Firmware(folder, model, int(m.group(1)), version, steps)
 
 
-def phone_android(vars):
-    """Android version (major) of the system on the phone from the bootloader's ro.build.fingerprint
-    ("motorola/ctwo_geuw/ctwo:17/…", split over [0], [1] …), or None."""
+def phone_fingerprint(vars):
+    """The bootloader's ro.build.fingerprint ("motorola/ctwo_geuw/ctwo:17/…", split over [0], [1] …), or ""."""
     parts = sorted((int(k[len("ro.build.fingerprint["):-1]), v) for k, v in vars.items()
                    if re.fullmatch(r"ro\.build\.fingerprint\[\d+\]", k))
-    m = re.search(r":(\d+)/", "".join(v for _i, v in parts) or vars.get("ro.build.fingerprint", ""))
+    return "".join(v for _i, v in parts) or vars.get("ro.build.fingerprint", "")
+
+
+def phone_android(vars):
+    """Android version (major) of the system on the phone (see phone_fingerprint), or None."""
+    m = re.search(r":(\d+)/", phone_fingerprint(vars))
     return int(m.group(1)) if m else None
+
+
+def phone_build(vars):
+    """The build on the phone, "A171SUVH.42-20-1 36e2a-a4560" from "…:17/A171SUVH.42-20-1/36e2a-a4560:user/…", or
+    "". The same form as firmware_build."""
+    m = re.search(r":\d+/([^/:\s]+)/([^/:\s]+):", phone_fingerprint(vars))
+    return f"{m.group(1)} {m.group(2)}" if m else ""
+
+
+def firmware_build(firmware):
+    """The build of a package from its version ("ctwo_g-user 17 A171SUVH.42-20-1 36e2a-a4560 release-keys …"), or
+    ""."""
+    m = re.match(r"\S+-user \d+ (\S+) (\S+)", firmware.version)
+    return f"{m.group(1)} {m.group(2)}" if m else ""
 
 
 def firmware_problem(firmware, access):
@@ -2648,6 +2711,74 @@ def firmware_problem(firmware, access):
         return _("This is Android {package}, the phone has Android {phone}. Going back is not possible: the phone's "
                  "boot chain refuses older firmware.").format(package=firmware.android, phone=android)
     return ""
+
+
+def keep_firmware_original(serial, config, firmware, written=False):
+    """Keep the init_boot of a Motorola package as the original of this phone, with the checksum the package's
+    vbmeta has for it (config "firmware_original"). A phone that never had root gives out no partition, and
+    without its original no rescue system goes into init_boot (see flash_rescue).
+    written: the package was just written, so whatever the app saw in init_boot before is gone."""
+    images = {}
+    for op, partition, _args, name, md5 in firmware.steps:
+        base = re.sub(r"_[ab]$", "", partition)
+        if op != "flash" or base not in ("init_boot", "vbmeta"):
+            continue
+        with open_regular(firmware.path(name)) as f:
+            images[base] = f.read(64 << 20)
+        if hashlib.md5(images[base]).hexdigest() != md5:
+            raise Failed(_("{file} does not match flashfile.xml (MD5). Download the firmware again. Nothing was "
+                           "written.").format(file=name))
+    expected = avb_hashes(images.get("vbmeta", b"")).get("init_boot")
+    if not expected or images.get("init_boot", b"")[:8] != b"ANDROID!" or \
+            not matches_hash(images["init_boot"], expected):
+        raise Failed(_("This firmware holds no {name} that its own checksums confirm.").format(name="init_boot"))
+    build = firmware_build(firmware)
+    keep_candidate(serial, "init_boot", "firmware-" + build, images["init_boot"])
+    config.setdefault("firmware_original", {})[serial] = {"build": build, "init_boot": expected}
+    if written:
+        config.get("init_boot_seen", {}).pop(serial, None)
+        config.get("phone_system", {}).pop(serial, None)
+    save_config(config)
+
+
+def take_firmware_original(device, config, folder):
+    """keep_firmware_original for the package in folder, only if it is exactly the build on the phone in fastboot."""
+    firmware, access = read_flashfile(folder), device.access
+    product, build = access.vars.get("product", ""), phone_build(access.vars)
+    if not product or not (firmware.model == product or firmware.model.startswith(product + "_")):
+        raise Failed(_("This firmware is for {model}, the phone is {product}.").format(model=firmware.model,
+                                                                                         product=product or "–"))
+    if not build:
+        raise Failed(_("The bootloader does not say which build the phone has, so the app cannot tell whether this "
+                       "firmware belongs to it."))
+    if firmware_build(firmware) != build:
+        raise Failed(_("This is build {package}, the phone has {phone}. The firmware must be exactly the one on the "
+                       "phone.").format(package=firmware_build(firmware) or "–", phone=build))
+    keep_firmware_original(device.serial, config, firmware)
+
+
+def firmware_original(device, config):
+    """The checksum (see avb_hashes) of the init_boot from Motorola's package of the build on the phone in fastboot
+    (see keep_firmware_original), or None. Not once the app saw another one there: patched for root, or of a
+    system inside the phone."""
+    serial, kept = device.serial, config.get("firmware_original", {}).get(device.serial)
+    if not isinstance(kept, dict) or config.get("init_boot_seen", {}).get(serial) or \
+            config.get("phone_system", {}).get(serial):
+        return None
+    build = phone_build(device.access.vars)
+    return kept.get("init_boot") if build and kept.get("build") == build else None
+
+
+def needs_firmware_original(device, config):
+    """Whether the rescue system must wait for Motorola's package of the build on the phone, because the app has no
+    other way to its original init_boot."""
+    if not is_motorola(device) or device.mode != "fastboot" or pending_rescue(config, device.serial):
+        return False
+    known = (config.get("init_boot_seen", {}).get(device.serial) or config.get("phone_system", {}).get(device.serial)
+             or firmware_original(device, config))
+    # An image kept from a file the user chose counts too, unless it is known to belong to another build
+    return not known and not (candidates(device.serial, "init_boot")
+                              and not config.get("firmware_original", {}).get(device.serial))
 
 
 def check_firmware(job, firmware):
@@ -3046,6 +3177,10 @@ def flash_rescue(device, config, step):
     # The rescue system does not know which phone it runs on: the way back is decided now
     if device.profile.back_from_rescue:
         config["rescue_in"][serial]["back_from_rescue"] = True
+    # Known already from Motorola's package: the original can go back even if the rescue system does not start
+    original = firmware_original(device, config)
+    if original:
+        config["rescue_in"][serial]["expected"] = original
     save_config(config)
     step(_("Writing the rescue system to {name}…").format(name=partition))
     ok, output = fastboot_flash(access, partition, out, step)
@@ -6621,16 +6756,43 @@ def check_image(win, path, then):
 
 
 def steps_group(title, description, steps):
-    """PreferencesGroup with numbered steps; a step is a text or (text, suffix widget)."""
+    """PreferencesGroup with numbered steps; a step is a text or (text, suffix widget) or (text, suffix widget or
+    None, [widgets below the text]), so that what a step needs is part of it."""
     group = Adw.PreferencesGroup(title=title, description=description)
     for n, step in enumerate(steps, 1):
-        text, suffix = step if isinstance(step, tuple) else (step, None)
-        r = row(text)
-        r.add_prefix(Gtk.Label(label=str(n), width_chars=2, css_classes=["title-4", "accent"]))
-        if suffix:
-            r.add_suffix(suffix)
-        group.add(r)
+        text, suffix, below = (*step, [])[:3] if isinstance(step, tuple) else (step, None, [])
+        group.add(step_row(n, text, suffix, below) if below else plain_step_row(n, text, suffix))
     return group
+
+
+def step_number(n, **more):
+    return Gtk.Label(label=str(n), width_chars=2, css_classes=["title-4", "accent"], **more)
+
+
+def plain_step_row(n, text, suffix):
+    r = row(text)
+    r.add_prefix(step_number(n))
+    if suffix:
+        r.add_suffix(suffix)
+    return r
+
+
+def step_row(n, text, suffix, below):
+    """A step with widgets of its own below its text, in the same row and without a line between them."""
+    r = Adw.PreferencesRow(title=text, use_markup=False, activatable=False, selectable=False)
+    line = Gtk.Box(spacing=6)
+    line.append(Gtk.Label(label=text, wrap=True, xalign=0, hexpand=True))
+    if suffix:
+        line.append(suffix)
+    inside = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9, hexpand=True, valign=Gtk.Align.CENTER)
+    inside.append(line)
+    for widget in below:
+        inside.append(widget)
+    box = Gtk.Box(spacing=12, margin_top=9, margin_bottom=12, margin_start=12, margin_end=12)
+    box.append(step_number(n, valign=Gtk.Align.CENTER))
+    box.append(inside)
+    r.set_child(box)
+    return r
 
 
 def not_found_steps():
@@ -6653,6 +6815,22 @@ def fastboot_steps():
         _("Select “fastboot” with Volume down and confirm with Power."),
         _("The phone appears here by itself after a few seconds."),
     )
+
+
+def add_open_bootloader(prefs, device, restart):
+    """The next step for a phone that wants_bootloader: open it, by the button or on the phone itself."""
+    group = Adw.PreferencesGroup(title=_("Now open the bootloader"), description=_(
+        "The phone is in fastbootd. That looks similar, but only the bootloader tells whether the phone is unlocked, "
+        "and the app goes on from there. Nothing on the phone changes.") if device.access.userspace else _(
+        "The phone does not answer yet as its bootloader does, and the app goes on from there. Nothing on the phone "
+        "changes."))
+    group.add(button_row(_("Restart into bootloader"), "system-reboot-symbolic", restart, suggested=True))
+    prefs.add(group)
+    prefs.add(steps_group(_("If this page comes back"), _("Open the bootloader on the phone itself."), (
+        _("If the phone shows a menu with “Reboot to bootloader”, select it with the volume keys and confirm with "
+          "Power."),
+        _("Otherwise turn the phone off, then hold Volume down and Power until the bootloader appears."),
+        _("The app goes on by itself."))))
 
 
 def open_folder(window, path):
@@ -7015,7 +7193,9 @@ class RescuePage(Adw.NavigationPage):
     def __init__(self, win, device):
         super().__init__(title=_("Rescue system and bootloader"))
         self.win, self.device = win, device
-        self.banner = Adw.Banner(title=device.problem, use_markup=False, revealed=bool(device.problem))
+        # Locked: only how to unlock it, nothing about the phone and nothing that waits for it
+        locked = device.mode == "fastboot" and bootloader_open(device) is False
+        self.banner = Adw.Banner(title=device.problem, use_markup=False, revealed=bool(device.problem) and not locked)
         self.prefs = Adw.PreferencesPage()
         info = Adw.PreferencesGroup(title=_("Phone"))
         i = device.info
@@ -7024,13 +7204,18 @@ class RescuePage(Adw.NavigationPage):
                              (_("Active slot"), i.get("slot")), (_("Connection"), device.mode_text())):
             if value:
                 info.add(info_row(title, value))
-        self.prefs.add(info)
+        if not locked:
+            self.prefs.add(info)
         self.kernel = None
         # Set by add_original_group when the rescue system occupies a partition (see flash_rescue)
         self.pending, self.original = None, None
-        if device.mode == "fastboot" and device.access.vars.get("unlocked") == "no":
+        if locked:
             self.add_unlock_group()
-        self.add_rescue_group()
+        elif wants_bootloader(device) and device.access.userspace:
+            # Nothing else can be done from here
+            add_open_bootloader(self.prefs, device, lambda: self.restart("bootloader"))
+        else:
+            self.add_rescue_group()
         if device.mode == "fastboot" and device.profile and device.profile.unlock == "motorola" and device.can_write:
             self.add_firmware_group()
         toolbar = Adw.ToolbarView(content=self.prefs)
@@ -7102,41 +7287,37 @@ class RescuePage(Adw.NavigationPage):
 
     def add_motorola_unlock_group(self):
         """Locked Motorola: the unlock data goes to Motorola's website, the code from its mail comes back here."""
+        site = Gtk.Button(child=Adw.ButtonContent(label=_("Open Motorola's website"),
+                                                  icon_name="adw-external-link-symbolic"), halign=Gtk.Align.START)
+        site.connect("clicked", lambda _b: Gtk.UriLauncher(uri=MOTOROLA_PORTAL).launch(self.win, None, None))
+        self.unlock_data = Gtk.Label(label=_("Reading…"), selectable=True, wrap=True, xalign=0, hexpand=True,
+                                     wrap_mode=Pango.WrapMode.CHAR, css_classes=["monospace", "caption"])
+        copy = copy_button(self.unlock_data.get_label)
+        copy.set_sensitive(False)
+        data_line = Gtk.Box(spacing=6)
+        data_line.append(self.unlock_data)
+        data_line.append(copy)
+        self.unlock_code = Gtk.Entry(placeholder_text=_("Code from Motorola's mail"), hexpand=True)
+        self.unlock_button = Gtk.Button(label=_("Unlock bootloader…"), halign=Gtk.Align.START, sensitive=False,
+                                        css_classes=["destructive-action"])
+        self.unlock_button.connect("clicked", self.on_motorola_unlock)
+        self.unlock_code.connect("changed", lambda e: self.unlock_button.set_sensitive(
+            bool(clean_unlock_code(e.get_text()))))
         group = steps_group(_("Unlock the bootloader"), _(
             "The rescue system and restoring need an unlocked bootloader. Motorola gives out the code for it on "
             "its website. Unlocking erases all personal data on the phone: apps, photos, messages and accounts. "
-            "Copy anything you still need off the phone first."), motorola_unlock_steps())
-        self.unlock_data = info_row(_("Unlock data"), "")
-        self.unlock_data.set_subtitle(_("Reading…"))
-        copy = Gtk.Button(icon_name="edit-copy-symbolic", valign=Gtk.Align.CENTER, sensitive=False,
-                          tooltip_text=_("Copy"))
-        copy.add_css_class("flat")
-        copy.connect("clicked", lambda _b: self.get_clipboard().set_content(Gdk.ContentProvider.new_for_bytes(
-            "text/plain;charset=utf-8", GLib.Bytes.new(self.unlock_data.get_subtitle().encode()))))
-        self.unlock_data.add_suffix(copy)
-        group.add(self.unlock_data)
-        site = Adw.ButtonRow(title=_("Open Motorola's website"), end_icon_name="adw-external-link-symbolic")
-        site.connect("activated", lambda *_a: Gtk.UriLauncher(uri=MOTOROLA_PORTAL).launch(self.win, None, None))
-        group.add(site)
-        self.unlock_code = Adw.EntryRow(title=_("Code from Motorola's mail"))
-        group.add(self.unlock_code)
+            "Copy anything you still need off the phone first."), motorola_unlock_steps(
+                self.device.access.vars.get("imei", ""), [site], [data_line], [self.unlock_code, self.unlock_button]))
         self.unlock_status = row("", visible=False)
         self.unlock_status.add_prefix(Adw.Spinner())
         group.add(self.unlock_status)
-        self.unlock_button = Adw.ButtonRow(title=_("Unlock bootloader…"), start_icon_name="changes-allow-symbolic",
-                                           sensitive=False)
-        self.unlock_button.add_css_class("destructive-action")
-        self.unlock_button.connect("activated", self.on_motorola_unlock)
-        self.unlock_code.connect("changed", lambda e: self.unlock_button.set_sensitive(
-            bool(clean_unlock_code(e.get_text()))))
-        group.add(self.unlock_button)
         self.prefs.add(group)
         d, scanner = self.device, self.win.scanner
         scanner.busy.add(d.key)
 
         def done(data, error):
             scanner.busy.discard(d.key)
-            self.unlock_data.set_subtitle(data or error)
+            self.unlock_data.set_label(data or error)
             copy.set_sensitive(bool(data))
             return False
 
@@ -7189,16 +7370,7 @@ class RescuePage(Adw.NavigationPage):
         self.prefs.add(group)
 
     def on_choose_firmware(self, *_args):
-        dialog = Gtk.FileDialog(title=_("Unpacked Motorola firmware"))
-
-        def chosen(dlg, result):
-            try:
-                path = dlg.select_folder_finish(result).get_path()
-            except GLib.Error:
-                return
-            in_thread(lambda: read_flashfile(path), self.confirm_firmware)
-
-        dialog.select_folder(self.win, None, chosen)
+        choose_firmware(self.win, lambda path: in_thread(lambda: read_flashfile(path), self.confirm_firmware))
 
     def confirm_firmware(self, firmware, error):
         problem = error or firmware_problem(firmware, self.device.access)
@@ -7210,6 +7382,9 @@ class RescuePage(Adw.NavigationPage):
                                                                size=size_text(firmware.size))
         if firmware.erases_data:
             body += "\n\n" + _("This erases all personal data on the phone: apps, photos, messages and accounts.")
+        if firmware.erases_unique:
+            body += "\n\n" + _("It also erases {names}, data of the modem that is unique to this phone. Back up the "
+                              "whole phone in the rescue system first.").format(names=", ".join(firmware.erases_unique))
         alert(self.win, _("Write this firmware?"), body, [("cancel", _("Cancel")), ("write", _("Write firmware"))],
               lambda rid: rid == "write" and self.start_firmware(firmware), Adw.ResponseAppearance.DESTRUCTIVE)
         return False
@@ -7224,6 +7399,11 @@ class RescuePage(Adw.NavigationPage):
         def work():
             try:
                 run_firmware(job, d, firmware)
+                try:
+                    keep_firmware_original(d.serial, self.win.config, firmware, written=True)
+                except (Failed, OSError) as e:
+                    # The firmware is on the phone all the same; the package is asked for when it is needed
+                    job.log(str(e))
                 return "ok"
             except Cancelled:
                 return "cancelled"
@@ -7258,6 +7438,9 @@ class RescuePage(Adw.NavigationPage):
             self.add_original_group(pending)
             if d.rescue:
                 return
+        if d.mode == "fastboot" and d.can_write and needs_firmware_original(d, self.win.config):
+            self.prefs.add(firmware_original_group(self.win, d, lambda: self.win.back_to_phone(d)))
+            return
         if d.mode == "fastboot" and rescue_partition(d):
             self.add_flash_rescue_group(rescue_partition(d), again=bool(pending))
             return
@@ -8078,20 +8261,78 @@ def unlock_steps(first_suffix=None):
     )
 
 
-def motorola_unlock_steps():
-    """How to unlock a Motorola with the code from its website, as it went on an Edge 50 Ultra."""
+def choose_firmware(win, done):
+    """done(path) with the folder of an unpacked Motorola package the user chose."""
+    dialog = Gtk.FileDialog(title=_("Unpacked Motorola firmware"))
+
+    def chosen(dlg, result):
+        try:
+            path = dlg.select_folder_finish(result).get_path()
+        except GLib.Error:
+            return
+        done(path)
+
+    dialog.select_folder(win, None, chosen)
+
+
+def firmware_original_group(win, device, done):
+    """Asks for Motorola's package of the build on the phone, whose init_boot is the way back (see
+    needs_firmware_original); done() once it is kept. Nothing of it is written."""
+    build = phone_build(device.access.vars)
+    group = Adw.PreferencesGroup(title=_("Motorola firmware"), description=_(
+        "The rescue system takes the place of a small part of Android. To put that back later, the app needs it from "
+        "Motorola's firmware of the build on this phone. Choose the unpacked package: the folder with flashfile.xml. "
+        "Nothing of it is written now."))
+    if build:
+        group.add(info_row(_("Build on the phone"), build))
+    button = button_row(_("Choose firmware folder…"), "folder-open-symbolic", lambda: choose_firmware(win, take),
+                        suggested=True)
+
+    def take(path):
+        button.set_sensitive(False)
+        in_thread(lambda: take_firmware_original(device, win.config, path), taken)
+
+    def taken(_result, error):
+        button.set_sensitive(True)
+        if error:
+            alert(win, _("This firmware cannot be used"), error, [("close", _("Close"))])
+        else:
+            done()
+        return False
+
+    group.add(button)
+    return group
+
+
+def copy_button(get_text):
+    """A flat button that copies what get_text() gives."""
+    button = Gtk.Button(icon_name="edit-copy-symbolic", valign=Gtk.Align.CENTER, tooltip_text=_("Copy"))
+    button.add_css_class("flat")
+    button.connect("clicked", lambda _b: button.get_clipboard().set_content(Gdk.ContentProvider.new_for_bytes(
+        "text/plain;charset=utf-8", GLib.Bytes.new(get_text().encode()))))
+    return button
+
+
+def motorola_unlock_steps(imei="", site=(), data=(), code=()):
+    """How to unlock a Motorola with the code from its website, as it went on an Edge 50 Ultra. imei: the phone's
+    first one as its bootloader says it, to copy for the website; shown only, never kept. site, data, code: the
+    widgets of the steps with the website, the unlock data and the code (see steps_group)."""
+    text, copy = _("Open Motorola's website below and sign in. If it asks for it, register the phone with its IMEI "
+                   "(Settings → About phone)."), None
+    if re.fullmatch(r"[0-9]{14,16}", imei):
+        text, copy = _("Open Motorola's website below and sign in. If it asks for it, register the phone with its "
+                       "IMEI: {imei}").format(imei=imei), copy_button(lambda: imei)
     return (
         _("In Android, open Settings → About phone and tap “Build number” seven times until the developer "
           "options are turned on."),
         _("Connect the phone to the internet, then open Settings → System → Developer options and turn on "
           "“OEM unlocking”."),
         _("Start the bootloader: turn the phone off, then hold Volume down and Power until it appears."),
-        _("Open Motorola's website below and sign in. If it asks for it, register the phone with its IMEI "
-          "(Settings → About phone)."),
-        _("Paste the unlock data into the field under “Make sure your device is unlockable”, click “Can my device "
-          "be unlocked?”, agree and request the unlock key. If the button does nothing, open the page in Google "
-          "Chrome or Chromium."),
-        _("Motorola sends the code by mail. Enter it below and click “Unlock bootloader”."),
+        (text, copy, list(site)),
+        (_("Paste the unlock data into the field under “Make sure your device is unlockable”, click “Can my device "
+           "be unlocked?”, agree and request the unlock key. If the button does nothing, open the page in Google "
+           "Chrome or Chromium."), None, list(data)),
+        (_("Motorola sends the code by mail. Enter it below and click “Unlock bootloader”."), None, list(code)),
     )
 
 
@@ -8524,6 +8765,8 @@ class FollowingPage(Adw.NavigationPage):
         self.set_child(self.toolbar)
         # waiting: the phone is gone from USB; starting: it is on its way into the rescue system
         self.waiting, self.starting = False, False
+        # The device that restarts from fastbootd into its bootloader (see open_bootloader)
+        self.opening = None
         # The name of the boot menu's entry for the phone's own storage, as last read from the card
         self.menu_title = own_menu_title(device, win.config)
 
@@ -8567,6 +8810,30 @@ class FollowingPage(Adw.NavigationPage):
         group = Adw.PreferencesGroup()
         group.add(spinner_row(_("Waiting for the phone. If nothing happens, check the cable.")))
         prefs.add(group)
+
+    def add_bootloader_first(self, prefs):
+        """The phone wants_bootloader: how to open it, or that it is on its way."""
+        if self.opening is self.device:
+            group = Adw.PreferencesGroup()
+            group.add(spinner_row(_("Opening the bootloader…")))
+            prefs.add(group)
+        else:
+            add_open_bootloader(prefs, self.device, self.open_bootloader)
+
+    def open_bootloader(self):
+        """From fastbootd into the bootloader. The serial number stays the same, so the scanner is told to ask the
+        phone again; that makes it a new device, and the page shows what it says then."""
+        d, scanner = self.device, self.win.scanner
+        self.opening = d
+        self.render()
+        scanner.busy.add(d.key)
+
+        def done(_result, _error):
+            scanner.busy.discard(d.key)
+            scanner.refresh(d.key)
+            return False
+
+        in_thread(lambda: d.access.wait_bootloader(), done)
 
     def load_layout(self, prefs):
         """Show what is installed; read once per connection, then kept."""
@@ -9083,6 +9350,9 @@ class PhonePage(FollowingPage):
     def add_find_out(self, prefs):
         """The running system does not say: only the bootloader can tell."""
         d = self.device
+        if wants_bootloader(d):
+            self.add_bootloader_first(prefs)
+            return
         group = Adw.PreferencesGroup(description=_(
             "The phone's system does not tell whether the bootloader is unlocked. The bootloader itself does."))
         if d.access and (d.mode == "adb" or d.access.root is not None):
@@ -9287,9 +9557,22 @@ class ChangePage(FollowingPage):
 
     def add_start(self, prefs):
         d = self.device
+        if wants_bootloader(d):
+            self.add_bootloader_first(prefs)
+            return
+        if not d.can_write and is_motorola(d):
+            # The page before this one has no steps for it: they are on the page with Motorola's code
+            group = Adw.PreferencesGroup(title=_("The bootloader is locked"))
+            group.add(button_row(_("Continue to unlocking"), "changes-allow-symbolic",
+                                 lambda: self.win.push(RescuePage(self.win, d)), suggested=True))
+            prefs.add(group)
+            return
         if not d.can_write:
             prefs.add(Adw.PreferencesGroup(title=_("The bootloader is locked"), description=_(
                 "Go back one page: it explains how to unlock it.")))
+            return
+        if needs_firmware_original(d, self.win.config):
+            prefs.add(firmware_original_group(self.win, d, self.render))
             return
         partition = rescue_partition(d)
         if not partition and not memory_rescue(d):
@@ -10822,7 +11105,10 @@ class InstallPage(FollowingPage):
         if unlocked is False:
             self.add_unlock(prefs)
             return
-        if unlocked is None or not rescue_partition(d):
+        if unlocked is None:
+            self.add_bootloader_first(prefs)
+            return
+        if not rescue_partition(d):
             prefs.add(Adw.PreferencesGroup(title=_("The bootloader does not answer as expected"), description=_(
                 "Restart the phone into the bootloader and connect it again.")))
             return

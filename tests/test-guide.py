@@ -2521,7 +2521,15 @@ check("the Ultra by its model, its device name and in the bootloader",
       app.find_profile({"model": "motorola edge 50 ultra"}) is ctwo and app.find_profile({"codename": "ctwo"}) is ctwo
       and app.find_profile({"model": "motorola edge 50"}) is None and ctwo.unlock == "motorola"
       and ctwo.rescue_partition == "init_boot" and not ctwo.ota_index)
-check("the others are unlocked the usual way", all(p.unlock == "" for p in app.PROFILES if p is not ctwo))
+vienna = next(p for p in app.PROFILES if p.id == "motorola-vienna")
+check("the Neo by its model, its device name and in the bootloader",
+      app.find_profile({"model": "motorola edge 50 neo"}) is vienna and app.find_profile({"codename": "vienna"}) is vienna
+      and vienna.unlock == "motorola" and vienna.rescue_partition == "init_boot" and vienna.own_storage
+      and vienna.image_dir == "vienna" and not vienna.back_from_rescue and not app.memory_rescue(
+          types.SimpleNamespace(profile=vienna)) and not app.same_profile("motorola-vienna", "motorola-ctwo"))
+check("what its firmware erases and holds: the modem's data is device identity, the fuse copy critical",
+      app.group_of("nvdata") == app.group_of("md_sec") == app.UNIQUE and app.is_critical("efuseBackup"))
+check("the others are unlocked the usual way", all(p.unlock == "" for p in app.PROFILES if p not in (ctwo, vienna)))
 # "fastboot boot" on the Ultra starts the kernel sent along with the ramdisk of init_boot: Android, not the rescue system
 check("the rescue system from memory: not on the Ultra, on the others and on unknown phones",
       not app.memory_rescue(types.SimpleNamespace(profile=ctwo))
@@ -2576,6 +2584,42 @@ fastboot_answers({("getvar", "unlocked"): (0, "", "unlocked: no\n")})
 check("an explicit no stays no", not fb.unlocked())
 fastboot_answers({})
 check("no answer at all is not unlocked", not fb.unlocked())
+
+# fastbootd of a locked Edge 50 Neo: "Unknown variable" for everything but is-userspace (from the phone)
+fastboot_answers({("getvar", "is-userspace"): (0, "", "is-userspace: yes\nFinished. Total time: 0.001s\n")})
+usb = tmp / "usb-devices"
+for number, (serial, product) in enumerate((("OTHER", "hub"), ("NEO9", "motorola edge 50 neo"))):
+    (usb / f"3-{number}").mkdir(parents=True)
+    (usb / f"3-{number}" / "serial").write_text(serial + "\n")
+    (usb / f"3-{number}" / "product").write_text(product + "\n")
+(usb / "3-7").mkdir()
+(usb / "3-7" / "serial").write_text("NAMELESS\n")
+check("the name a phone gives itself on USB, by its serial number", app.usb_product("NEO9", str(usb)) == "motorola edge 50 neo"
+      and app.usb_product("NAMELESS", str(usb)) == app.usb_product("NEO8", str(usb)) == app.usb_product("", str(usb)) == "")
+real_product, app.usb_product = app.usb_product, lambda serial: real_product(serial, str(usb))
+in_fastbootd = app.probe_fastboot("NEO9")
+check("in fastbootd the Neo is known by that name, and its bootloader comes first",
+      in_fastbootd.profile is vienna and in_fastbootd.access.userspace and app.wants_bootloader(in_fastbootd)
+      and not in_fastbootd.can_write and in_fastbootd.problem == "The phone is in fastbootd. Open its bootloader to go on.")
+app.usb_product = real_product
+for state in ("yes", "no"):
+    fastboot_answers({("getvar", "is-userspace"): (0, "", "is-userspace: yes\n"),
+                      ("getvar", "unlocked"): (0, "", f"unlocked: {state}\n")})
+    check(f"a fastbootd that says unlocked {state} is used as before", not app.wants_bootloader(app.probe_fastboot("NEO9")))
+check("a phone in its system does not want it", not app.wants_bootloader(app.Device("adb:NEO9", "adb", None, {})))
+fb = app.FastbootAccess("NEO9")
+clock, seen = [0], iter([["NEO9"], [], [], ["NEO9"]])
+real_time, real_devices = app.time, app.fastboot_devices
+app.time = types.SimpleNamespace(monotonic=lambda: clock[0], sleep=lambda s: clock.__setitem__(0, clock[0] + s))
+app.fastboot_devices = lambda: next(seen)
+asked = fastboot_answers({})
+fb.wait_bootloader()
+check("into the bootloader: restarted once, waited until the phone was gone and came back",
+      asked == [("reboot", "bootloader")] and clock[0] == 4)
+app.fastboot_devices, clock[0] = (lambda: ["NEO9"]), 0
+fb.wait_bootloader()
+check("a phone that never leaves is not waited for forever", clock[0] == 60)
+app.time, app.fastboot_devices = real_time, real_devices
 
 # The unlock data as the bootloader gives it out (these values are made up): five lines after the header
 unlock_out = ("(bootloader) Unlock data:\n(bootloader) 3A25450800000000#5A59323200000000\n"
@@ -3010,6 +3054,123 @@ try:
 except app.Failed as e:
     check("locked: nothing written", "Nothing was written" in str(e) and fw_phone.ran == [])
 
+# A Motorola without root: the original of init_boot from Motorola's package of exactly the build on the phone
+check("the build on the phone and that of the package, in the same form",
+      app.phone_build({"ro.build.fingerprint[0]": "motorola/ctwo_geuw/ctwo:17/A17",
+                       "ro.build.fingerprint[1]": "1SUVH.42-20-1/36e2a-a4560:user/r"}) == "A171SUVH.42-20-1 36e2a-a4560"
+      == app.firmware_build(firmware) and app.phone_build({}) == ""
+      and app.phone_build({"ro.build.fingerprint": "motorola/ctwo_geuw/ctwo:17/A17"}) == "")
+
+
+def vbmeta_for(image, name=b"init_boot", salt=b"\x01" * 32):
+    """A vbmeta image with one hash descriptor, for partition name."""
+    digest = hashlib.sha256(salt + image).digest()
+    body = (len(image).to_bytes(8, "big") + b"sha256".ljust(32, b"\0")
+            + b"".join(n.to_bytes(4, "big") for n in (len(name), len(salt), len(digest), 0)) + bytes(60)
+            + name + salt + digest)
+    body += bytes(-len(body) % 8)
+    descriptor = (2).to_bytes(8, "big") + len(body).to_bytes(8, "big") + body
+    header = bytearray(256)
+    header[:4] = b"AVB0"
+    header[4:8] = (1).to_bytes(4, "big")
+    header[20:28] = len(descriptor).to_bytes(8, "big")      # auxiliary block
+    header[104:112] = len(descriptor).to_bytes(8, "big")    # descriptors in it
+    return bytes(header) + descriptor
+
+
+neo_init = bytearray(b"ANDROID!".ljust(8192, b"\0"))
+neo_init[40:44] = (4).to_bytes(4, "little")
+neo_init = bytes(neo_init)
+neo_vbmeta = vbmeta_for(neo_init)
+check("the vbmeta made here is read as one", app.matches_hash(neo_init, app.avb_hashes(neo_vbmeta).get("init_boot")))
+files.update({"init_boot.img": neo_init, "vbmeta.img": neo_vbmeta, "boot.img": b"ANDROID!boot"})
+for name in ("init_boot.img", "vbmeta.img", "boot.img"):
+    (fw_dir / name).write_bytes(files[name])
+neo_steps = [("flash", {"partition": "vbmeta_a"}, "vbmeta.img"), ("flash", {"partition": "init_boot_a"}, "init_boot.img"),
+             ("flash", {"partition": "boot_a"}, "boot.img"), ("erase", {"partition": "nvdata"}, ""),
+             ("erase", {"partition": "userdata"}, "")]
+NEO_VERSION = "vienna_g_sys-user 16 W1UIS36H.39-25-8 a587a-033ec3 release-keys MW-390"
+flashfile(neo_steps, "vienna_g_sys", NEO_VERSION)
+check("a package that erases the modem's data is known as such",
+      app.read_flashfile(str(fw_dir)).erases_unique == ["nvdata"] and firmware.erases_unique == [])
+neo_vars = {"product": "vienna", "unlocked": "yes", "is-userspace": "no", "current-slot": "a",
+            "ro.build.fingerprint[0]": "motorola/vienna_geu/vienna:16/W1",
+            "ro.build.fingerprint[1]": "UIS36H.39-25-8/a587a-033ec3:user"}
+
+
+def neo_phone(serial, **changes):
+    access = app.FastbootAccess(serial)
+    access.vars = dict(neo_vars, **changes)
+    return app.Device("fastboot:" + serial, "fastboot", access, {"codename": "vienna", "serial": serial, "slot": "a"})
+
+
+neo, neo_cfg = neo_phone("NEO1"), {}
+check("a Neo without root waits for the package", app.needs_firmware_original(neo, neo_cfg)
+      and not app.needs_firmware_original(neo, {"init_boot_seen": {"NEO1": {"slot": "a"}}})
+      and not app.needs_firmware_original(neo, {"phone_system": {"NEO1": {"slot": "a"}}})
+      and not app.needs_firmware_original(neo, {"rescue_in": {"NEO1": {"partition": "init_boot_a"}}}))
+for phone, version, words in (
+        (neo_phone("NEO1", product="ctwo"), NEO_VERSION, "is for vienna_g_sys"),
+        (neo_phone("NEO1", **{"ro.build.fingerprint[0]": "", "ro.build.fingerprint[1]": ""}), NEO_VERSION,
+         "does not say which build"),
+        (neo, NEO_VERSION.replace("25-8", "25-11"), "the phone has W1UIS36H.39-25-8 a587a-033ec3")):
+    flashfile(neo_steps, "vienna_g_sys", version)
+    try:
+        app.take_firmware_original(phone, neo_cfg, str(fw_dir))
+        check(f"refused as original: {words}", False)
+    except app.Failed as e:
+        check(f"refused as original: {words}", words in str(e) and neo_cfg == {} and not app.candidates("NEO1", "init_boot"))
+flashfile(neo_steps, "vienna_g_sys", NEO_VERSION)
+for name, content, words in (("init_boot.img", b"ANDROID!other", "does not match flashfile.xml"),
+                             ("vbmeta.img", vbmeta_for(b"ANDROID!another"), "own checksums confirm")):
+    (fw_dir / name).write_bytes(content)
+    if name == "vbmeta.img":
+        files[name] = content
+        flashfile(neo_steps, "vienna_g_sys", NEO_VERSION)
+    try:
+        app.take_firmware_original(neo, neo_cfg, str(fw_dir))
+        check(f"a package that contradicts itself: {name}", False)
+    except app.Failed as e:
+        check(f"a package that contradicts itself: {name}", words in str(e) and neo_cfg == {})
+    files[name] = neo_init if name == "init_boot.img" else neo_vbmeta
+    (fw_dir / name).write_bytes(files[name])
+flashfile(neo_steps, "vienna_g_sys", NEO_VERSION)
+app.take_firmware_original(neo, neo_cfg, str(fw_dir))
+check("the right package: kept with its checksum, the rescue system no longer waits",
+      app.firmware_original(neo, neo_cfg) == app.avb_hashes(neo_vbmeta)["init_boot"]
+      and not app.needs_firmware_original(neo, neo_cfg) and len(app.candidates("NEO1", "init_boot")) == 1)
+updated = neo_phone("NEO1", **{"ro.build.fingerprint[1]": "UIS36H.39-25-11/ffffa-033ec3:user"})
+check("after an update of Android it asks again", app.firmware_original(updated, neo_cfg) is None
+      and app.needs_firmware_original(updated, neo_cfg))
+seen_cfg = dict(neo_cfg, init_boot_seen={"NEO1": {"slot": "a", "android": True}})
+check("a patched init_boot the app saw comes before the one of the package", app.firmware_original(neo, seen_cfg) is None)
+
+# The rescue system goes in, never starts, and the original goes back from the bootloader
+written = []
+neo.access.load = lambda: None
+neo.access.ask_sizes = lambda names: neo.access.sizes.update({n: 8 << 20 for n in names})
+neo.access.reboot = lambda target="": written.append("reboot")
+real_flash, real_ramdisk = app.fastboot_flash, app.rescue_ramdisk_data
+app.rescue_ramdisk_data = lambda serial, accent="": b"RESCUE"
+app.fastboot_flash = lambda access, name, path, step, timeout=180: (written.append((name, open(path, "rb").read())), (True, ""))[1]
+app.flash_rescue(neo, neo_cfg, lambda text: None)
+check("the rescue system in init_boot_a, the way back known before it ever started",
+      written[0][0] == "init_boot_a" and b"RESCUE" in written[0][1] and written[1] == "reboot"
+      and neo_cfg["rescue_in"]["NEO1"]["expected"] == app.avb_hashes(neo_vbmeta)["init_boot"]
+      and "back_from_rescue" not in neo_cfg["rescue_in"]["NEO1"])
+written.clear()
+original = app.look_for_original(neo, neo_cfg, app.pending_rescue(neo_cfg, "NEO1"), lambda text: None)
+app.write_original(neo, neo_cfg, original, lambda text: None)
+check("back from the bootloader: exactly Motorola's image, and the phone starts",
+      written == [("init_boot_a", neo_init), "reboot"] and "NEO1" not in neo_cfg["rescue_in"])
+app.fastboot_flash, app.rescue_ramdisk_data = real_flash, real_ramdisk
+
+written_cfg = {"init_boot_seen": {"NEO2": {"slot": "a"}}, "phone_system": {"NEO2": {"slot": "a"}}}
+app.keep_firmware_original("NEO2", written_cfg, app.read_flashfile(str(fw_dir)), written=True)
+check("a package just written takes the place of what the app saw there before",
+      written_cfg["init_boot_seen"] == {} == written_cfg["phone_system"]
+      and app.firmware_original(neo_phone("NEO2"), written_cfg) is not None)
+
 # A USB link that fails: the PC's kernel log names it, and the error then names cable and port
 log = {"text": ""}
 app.run = lambda cmd, input=None, timeout=30, env=None: (0, log["text"], "") if cmd[0] == "journalctl" else (1, "", "")
@@ -3057,20 +3218,52 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
         def oem(self, *args, timeout=30):
             return 0, unlock_out
 
-    moto_win = types.SimpleNamespace(config={"backup_dir": str(store)}, scanner=scanner, nav=nav)
+    # Its init_boot was read from Android with root before (see remember_init_boot)
+    moto_win = types.SimpleNamespace(config={"backup_dir": str(store), "init_boot_seen": {"ZY1": {"slot": "a"}}},
+                                     scanner=scanner, nav=nav)
     locked = app.Device("fastboot:ZY1", "fastboot", MotoAccess("no"), {"codename": "ctwo", "serial": "ZY1"})
     moto_page = app.RescuePage(moto_win, locked)
     shown = texts(moto_page)
     check("a locked Ultra: the unlock data, Motorola's website, the code; no firmware yet",
-          {"Unlock data", data, "Open Motorola's website", "Code from Motorola's mail"} <= shown
+          {data, "Open Motorola's website", "Unlock bootloader…"} <= shown
+          and moto_page.unlock_code.get_placeholder_text() == "Code from Motorola's mail"
           and "Motorola firmware" not in shown and not any("Volume down and confirm with Power" in t for t in shown)
           and locked.key not in scanner.busy)
-    unlock_button = find(moto_page, app.Adw.ButtonRow, "Unlock bootloader…")
+    check("only that: nothing about the phone, no rescue system, no banner",
+          not {"Phone", "Serial number", "Model", "Connection", "Rescue system", "Start rescue system"} & shown
+          and not moto_page.banner.get_revealed())
+    plain = app.RescuePage(moto_win, app.Device("fastboot:ZY1", "fastboot", MotoAccess("no"),
+                                                {"codename": "ansuz", "serial": "ZY1"}))
+    check("the same on a locked Plinius", "Unlock bootloader…" in texts(plain) and not {"Phone", "Rescue system"} & texts(plain))
+    steps = {w.get_title()[:12]: w for w in widgets(moto_page) if isinstance(w, app.Adw.PreferencesRow)}
+    inside = lambda start: widgets(next(w for title, w in steps.items() if start.startswith(title)))
+    check("the website, the unlock data and the code are part of the step that needs them",
+          "Open Motorola's website" in texts(next(w for w in steps.values() if w.get_title().startswith("Open Motorola's")))
+          and moto_page.unlock_data in inside("Paste the unlock data")
+          and {moto_page.unlock_code, moto_page.unlock_button} <= set(inside("Motorola sends the code"))
+          and not {"Unlock data", "Open Motorola's website", "Code from Motorola's mail"}
+          & {w.get_title() for w in widgets(moto_page) if isinstance(w, app.Adw.PreferencesRow)})
+    check("without an IMEI from the bootloader: where to find it", any("(Settings → About phone)." in t for t in shown))
+    with_imei = app.Device("fastboot:ZY1", "fastboot", MotoAccess("no"), {"codename": "ctwo", "serial": "ZY1"})
+    with_imei.access.vars["imei"] = "350000000000006"
+    imei_page = app.RescuePage(moto_win, with_imei)
+    (step,) = [w for w in widgets(imei_page) if isinstance(w, app.Adw.PreferencesRow)
+               and "350000000000006" in w.get_title()]
+    copies = [w for w in widgets(step) if isinstance(w, app.Gtk.Button) and w.get_tooltip_text() == "Copy"]
+    check("the first IMEI stands in the step that needs it, with a button to copy it", len(copies) == 1
+          and "register the phone with its IMEI: 350000000000006" in step.get_title()
+          and not any("(Settings → About phone)." in t for t in texts(imei_page))
+          and "350000000000006" not in str(moto_win.config))
+    with_imei.access.vars["imei"] = "<b>not a number"
+    check("what is no IMEI is not shown", not any("not a number" in t for t in texts(app.RescuePage(moto_win, with_imei))))
+    unlock_button = moto_page.unlock_button
     check("unlocking waits for the code", not unlock_button.get_sensitive())
     moto_page.unlock_code.set_text(" ABCD1234EFGH5678IJKL")
     check("with a code it can start", unlock_button.get_sensitive())
     moto_page.unlock_code.set_text("ABCD")
     check("not with half of it", not unlock_button.get_sensitive())
+    check("unlocked: the phone is described as before", "Phone" in texts(app.RescuePage(moto_win, app.Device(
+        "fastboot:ZY1", "fastboot", MotoAccess("yes"), {"codename": "ctwo", "serial": "ZY1"}))))
     shown = texts(app.RescuePage(moto_win, app.Device("fastboot:ZY1", "fastboot", MotoAccess("yes"),
                                                       {"codename": "ctwo", "serial": "ZY1", "slot": "a"})))
     check("an unlocked Ultra: its firmware, the rescue system in init_boot_a, nothing to unlock",
@@ -3107,6 +3300,74 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
           and not any("untouched" in t or "Nothing on it changes" in t for t in shown))
     in_bootloader = app.Device("fastboot:ZY1", "fastboot", MotoAccess("yes"),
                                {"codename": "ctwo", "serial": "ZY1", "slot": "a"})
+    # Never rooted: Motorola's package first, and locked: on to unlocking, not back a page
+    neo_page = app.ChangePage(win, neo_phone("NEO3"))
+    shown = texts(neo_page)
+    check("a Neo without root: which build, and the package it waits for; no rescue system yet",
+          {"Motorola firmware", "Build on the phone", "W1UIS36H.39-25-8 a587a-033ec3", "Choose firmware folder…"} <= shown
+          and "Start rescue system" not in shown)
+    real_choose, real_alert, alerts = app.choose_firmware, app.alert, []
+    app.choose_firmware = lambda win, done: done(str(tmp / "nowhere"))
+    app.alert = lambda win, title, body, *a, **k: alerts.append(title)
+    find(neo_page, app.Adw.ButtonRow, "Choose firmware folder…").emit("activated")
+    check("a wrong folder says so and changes nothing", alerts == ["This firmware cannot be used"]
+          and "Start rescue system" not in texts(neo_page))
+    app.choose_firmware = lambda win, done: done(str(fw_dir))
+    find(neo_page, app.Adw.ButtonRow, "Choose firmware folder…").emit("activated")
+    check("the right one leads on to the rescue system", "Start rescue system" in texts(neo_page))
+    shown = texts(app.RescuePage(moto_win, neo_phone("NEO4")))
+    check("the same on the page of the rescue system", "Build on the phone" in shown and "Start rescue system" not in shown)
+    app.choose_firmware, app.alert = real_choose, real_alert
+    pages.clear()
+    locked_page = app.ChangePage(win, neo_phone("NEO3", unlocked="no"))
+    find(locked_page, app.Adw.ButtonRow, "Continue to unlocking").emit("activated")
+    check("locked: straight to Motorola's code", isinstance(pages.pop(), app.RescuePage)
+          and not any("Go back one page" in t for t in texts(locked_page)))
+    # In fastbootd, which says nothing: open the bootloader first, on every page that leads on from it
+    def silent(name="vienna", userspace="yes"):
+        access = app.FastbootAccess("NEO5")
+        access.vars = {"is-userspace": userspace}
+        access.rebooted = []
+        access.wait_bootloader = lambda: access.rebooted.append("bootloader")
+        return app.Device("fastboot:NEO5", "fastboot", access, {"codename": name, "serial": "NEO5"})
+
+    win.toast, scanner.refresh = lambda text: None, lambda key: refreshed.append(key)
+    for kind, name in ((app.ChangePage, "vienna"), (app.InstallPage, ""), (app.PhonePage, "")):
+        phone_there, refreshed = silent(name), []
+        page = kind(win, phone_there)
+        page.started = True
+        page.render()
+        shown = texts(page)
+        check(f"{kind.__name__} in fastbootd: the bootloader has to be opened now, and how",
+              {"Now open the bootloader", "Restart into bootloader", "If this page comes back"} <= shown
+              and any("“Reboot to bootloader”" in t for t in shown)
+              and not any("does not answer as expected" in t or "is locked" in t for t in shown))
+        find(page, app.Adw.ButtonRow, "Restart into bootloader").emit("activated")
+        check(f"{kind.__name__}: one click opens it, and the page says so until the phone is asked again",
+              phone_there.access.rebooted == ["bootloader"] and refreshed == [phone_there.key]
+              and phone_there.key not in scanner.busy and "Opening the bootloader…" in texts(page)
+              and "Now open the bootloader" not in texts(page))
+        page.on_devices([silent(name)])
+        check(f"{kind.__name__}: back in fastbootd it asks once more", "Now open the bootloader" in texts(page))
+    page.on_devices([neo_phone("NEO5", unlocked="no")])
+    page = app.ChangePage(win, silent())
+    page.on_devices([neo_phone("NEO5", unlocked="no")])
+    check("in the bootloader it goes on to unlocking", "Continue to unlocking" in texts(page)
+          and "Now open the bootloader" not in texts(page))
+    shown = texts(app.ChangePage(win, silent(userspace="no")))
+    check("a phone that is not in fastbootd is not said to be there", "Now open the bootloader" in shown
+          and not any("fastbootd" in t for t in shown))
+    asked_restart, page = [], app.RescuePage(moto_win, silent())
+    page.restart = asked_restart.append
+    find(page, app.Adw.ButtonRow, "Restart into bootloader").emit("activated")
+    check("the page of the rescue system offers only that, too", asked_restart == ["bootloader"]
+          and "Start rescue system" not in texts(page) and "Unlock data" not in texts(page))
+    warned = []
+    app.alert = lambda win, title, body, *a, **k: warned.append(body)
+    app.RescuePage(moto_win, neo_phone("NEO3")).confirm_firmware(app.read_flashfile(str(fw_dir)), None)
+    app.alert = real_alert
+    check("a package that erases the modem's data says so before it is written", "nvdata" in warned[0])
+    win.config.setdefault("init_boot_seen", {})["ZY1"] = {"slot": "a"}
     shown = texts(app.ChangePage(win, in_bootloader))
     check("in the bootloader: one sentence on where the rescue system stays",
           "The rescue system stays in init_boot_a until you are done." in shown and "Start rescue system" in shown
@@ -3304,9 +3565,9 @@ else:
 
 # A system inside the phone: only phones the app knows for it, and only an image made for that phone
 own = {p.id: p.own_storage for p in app.PROFILES}
-check("the Plinius, the Plus and the Ultra take a system inside the phone, the FLX1 not yet",
+check("the Plinius, the Plus, the Ultra and the Neo take a system inside the phone, the FLX1 not yet",
       own == {"volla-plinius-plus": True, "volla-plinius": True, "furilabs-flx1s": False, "furilabs-flx1": False,
-              "motorola-ctwo": True})
+              "motorola-ctwo": True, "motorola-vienna": True})
 check("the system the Ultra came with is Android, the Plinius's Volla OS",
       app.find_profile({"codename": "ctwo"}).android == "Android"
       and app.find_profile({"codename": "ansuz"}).android == "Volla OS")
