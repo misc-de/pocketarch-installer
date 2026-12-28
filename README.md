@@ -28,7 +28,11 @@ before the check.
    Power, "fastboot" if the menu offers it), where the app finds every phone. USB debugging is not needed; an
    Android that has it on is found without the bootloader too. Meanwhile
    the app looks up the newest image from `https://dl.pocketarch.eu/images/latest.json` (name, https link on
-   the same server, size, SHA-256), shown from step 2 on. A phone that turns up opens step 2 by itself.
+   the same server, size, SHA-256), shown from step 2 on. That file counts only with its signature
+   (`latest.json.sig`) by the key PocketArch signs its packages with, whose public half is in the app
+   (`IMAGE_KEY`, checked with `gpgv`): so whoever takes over the web server cannot offer a system of their own.
+   Neither does the app take the image of another phone, one signed before the newest it has seen
+   (`images-seen.json`), or one signed more than 180 days ago. A phone that turns up opens step 2 by itself.
    Connected phones are listed with what to do (a phone in the USB network whose system needs a login says so,
    with the button; a phone with PocketArch comes with the steps to its bootloader, where the app starts its
    rescue system). The phones known from earlier that are not connected are under **Earlier phones and
@@ -346,7 +350,7 @@ The programs come from your system, `./install.sh` names whatever is missing, wi
 |---|---|---|---|
 | Python 3.13 or later with GTK 4 and libadwaita 1.6 or later | `python-gobject gtk4 libadwaita` | `python3-gi gir1.2-adw-1` | `python3-gobject libadwaita` |
 | zstd for Python, needed before Python 3.14 | (in Python 3.14) | `python3-zstandard` | `python3-zstandard` |
-| ssh, adb, fastboot, ip, msgfmt | `openssh android-tools iproute2 gettext` | `openssh-client adb fastboot iproute2 gettext` | `openssh-clients android-tools iproute gettext` |
+| ssh, adb, fastboot, ip, gpgv, msgfmt | `openssh android-tools iproute2 gnupg gettext` | `openssh-client adb fastboot iproute2 gpgv gettext` | `openssh-clients android-tools iproute gnupg2 gettext` |
 | USB access to phones (udev rules) | `android-udev` | `android-sdk-platform-tools-common` | see below |
 
 Whether the phone is allowed through USB shows `adb devices` while it is connected: it must list the

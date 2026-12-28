@@ -887,17 +887,21 @@ class FakeResponse(io.BytesIO):
         return False
 
 
-served = {"json": b"", "data": b"", "range": True, "requests": []}
+served = {"json": b"", "sig": b"", "data": b"", "range": True, "requests": []}
 
 
 def fake_urlopen(request, timeout=0):
     url = request if isinstance(request, str) else request.full_url
     headers = {} if isinstance(request, str) else dict(request.header_items())
     served["requests"].append((url, headers.get("Range")))
-    if url.endswith(".json"):
-        if served["json"] is None:
+    if url.endswith((".json", ".json.sig")):
+        part = served["sig" if url.endswith(".sig") else "json"]
+        # A list: one answer after the other, the last one stays
+        if isinstance(part, list):
+            part = part.pop(0) if len(part) > 1 else part[0]
+        if part is None:
             raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
-        return FakeResponse(served["json"])
+        return FakeResponse(part)
     data = served["data"]
     if headers.get("Range") and served["range"]:
         start = int(headers["Range"][6:-1])
@@ -908,19 +912,116 @@ def fake_urlopen(request, timeout=0):
 real_urlopen = app.urllib.request.urlopen
 app.urllib.request.urlopen = fake_urlopen
 index = "https://plinius.example/images/latest.json"
-good = {"version": "2026.11.20", "url": "https://plinius.example/images/plinius-1.img.zst", "size": 3, "sha256": "0" * 64}
-served["json"] = json.dumps(good).encode()
-check("the newest image on the server", app.latest_image(index)["name"] == "plinius-1.img.zst")
+
+# latest.json counts only with a signature by the key in the app: throw-away keys here, one in the app's place
+check("the key in the app is the one it names", app.IMAGE_KEY_ID in subprocess.run(
+    ["gpg", "--homedir", str(tmp), "--batch", "--with-colons", "--show-keys"], input=app.base64.b64decode(app.IMAGE_KEY),
+    capture_output=True).stdout.decode())
+gnupg = tmp / "gnupg"
+gnupg.mkdir(mode=0o700)
+atexit.register(subprocess.run, ["gpgconf", "--homedir", str(gnupg), "--kill", "all"], capture_output=True)
+
+
+def gpg(*args, data=None):
+    return subprocess.run(["gpg", "--homedir", str(gnupg), "--batch", "--pinentry-mode", "loopback", "--passphrase", "",
+                           *args], input=data, capture_output=True, check=True).stdout
+
+
+def new_key(name):
+    gpg("--quick-gen-key", name, "ed25519", "sign", "never")
+    return next(line.split(":")[9] for line in gpg("--with-colons", "--list-keys", name).decode().splitlines()
+                if line.startswith("fpr:"))
+
+
+def sign(data, key):
+    return gpg("--local-user", key, "--detach-sign", "-o", "-", data=data)
+
+
+ours, foreign = new_key("ours@example.invalid"), new_key("foreign@example.invalid")
+real_key = app.IMAGE_KEY_ID, app.IMAGE_KEY
+app.IMAGE_KEY_ID, app.IMAGE_KEY = ours, app.base64.b64encode(gpg("--export", ours)).decode()
+now = int(time.time())
+good = {"version": "2026.11.20", "url": "https://plinius.example/images/plinius-1.img.zst", "size": 3, "sha256": "0" * 64,
+        "device": "ansuz", "signed": now}
+
+
+def serve(key=None, **changes):
+    served["json"] = json.dumps(dict(good, **changes)).encode()
+    served["sig"] = sign(served["json"], key or ours)
+
+
+def refused(device="ansuz"):
+    """The message latest_image refuses what is served with, or "" when it takes it."""
+    try:
+        app.latest_image(index, device)
+        return ""
+    except app.Failed as err:
+        return str(err)
+
+
+# subprocess sleeps for moments as well while it waits for gpgv: only the 3 s of latest_image count
+waited = []
+real_sleep, app.time.sleep = app.time.sleep, waited.append
+serve()
+check("the newest image on the server", app.latest_image(index)["name"] == "plinius-1.img.zst" and 3 not in waited)
 for bad in ({"url": "http://plinius.example/images/plinius-1.img.zst"}, {"url": "https://elsewhere/plinius-1.img.zst"},
             {"url": "https://plinius.example/images/..img"}, {"url": "https://plinius.example/x/evil.sh"},
-            {"size": "3"}, {"size": 0}, {"sha256": "ABC"}):
-    served["json"] = json.dumps(dict(good, **bad)).encode()
-    try:
-        app.latest_image(index)
-        check(f"refused: {bad}", False)
-    except app.Failed:
-        pass
-check("another server, plain http, a strange name, size or checksum: all refused", True)
+            {"size": "3"}, {"size": 0}, {"sha256": "ABC"}, {"signed": None}, {"signed": "1"}, {"device": None}):
+    serve(**bad)
+    check(f"refused: {bad}", "unexpected" in refused())
+serve(size=4)
+changed = served["json"]
+serve()
+served["json"] = changed
+check("changed after it was signed: refused, after one more look", "no valid signature" in refused() and waited.count(3) == 1)
+serve()
+served["sig"] = None
+check("no signature: refused", "no valid signature" in refused())
+for junk in (b"", b"junk", sign(b"something else", ours)):
+    served["sig"] = junk
+    check("a signature that is none, or one over something else: refused", "no valid signature" in refused())
+serve(foreign)
+check("signed by another key: refused", "no valid signature" in refused())
+app.IMAGE_KEY = app.base64.b64encode(gpg("--export", ours, foreign)).decode()
+check("also when gpgv knows that key", "no valid signature" in refused())
+app.IMAGE_KEY = app.base64.b64encode(gpg("--export", ours)).decode()
+serve()
+served["sig"] = [sign(b"the one before", ours), served["sig"]]
+check("the signature of the moment before the upload: the second look takes it", refused() == "")
+serve(device="ctwo")
+check("the image of another phone, signed as it is: refused", "unexpected" in refused())
+check("for that phone it is right", refused("ctwo") == "")
+serve(signed=now - 60)
+check("an older one than the newest seen: refused", "too old" in refused())
+serve(signed=now)
+check("the same one again is taken", refused() == "")
+serve(signed=now - 60, device="ctwo")
+check("each phone has its own newest one", "too old" in refused("ctwo"))
+check("what was seen is kept", app.images_seen() == {"ansuz": now, "ctwo": now})
+for content in ("[]", "no json", '{"ansuz": "x"}'):
+    pathlib.Path(app.IMAGES_SEEN).write_text(content)
+    check("a damaged note of it counts as none", app.images_seen() == {})
+os.remove(app.IMAGES_SEEN)
+serve(signed=now - app.IMAGE_MAX_AGE - 60)
+check("nothing seen yet, but signed too long ago: refused", "too old" in refused()
+      and not os.path.exists(app.IMAGES_SEEN))
+serve(signed=now - app.IMAGE_MAX_AGE + 3600)
+check("a day before that it is taken", refused() == "")
+os.remove(app.IMAGES_SEEN)
+real_run = app.subprocess.run
+
+
+def no_gpgv(cmd, *args, **kwargs):
+    if cmd[0] == "gpgv":
+        raise FileNotFoundError(cmd[0])
+    return real_run(cmd, *args, **kwargs)
+
+
+serve()
+app.subprocess.run = no_gpgv
+check("without gpgv nothing is taken, and it says what is missing", "gpgv" in refused())
+app.subprocess.run, app.time.sleep = real_run, real_sleep
+app.IMAGE_KEY_ID, app.IMAGE_KEY = real_key
 served["json"] = None
 check("nothing published yet", app.latest_image(index) is None)
 
@@ -1403,11 +1504,11 @@ os.remove(os.path.join(app.IMAGES, "plinius-arch-01122026.img.zst"))
 os.remove(ultra_file)
 # The window looks up a phone's images once, the first time a page of that phone asks
 looked = []
-real_latest, app.latest_image = app.latest_image, lambda index: looked.append(index)
+real_latest, app.latest_image = app.latest_image, lambda index, device: looked.append((index, device))
 fake_win = types.SimpleNamespace(phone_images={})
 first = app.Window.image_source(fake_win, ultra)
 check("a phone's images are looked up once, the first time its page asks",
-      first is app.Window.image_source(fake_win, ultra) and looked == [first.index] and first.path is None
+      first is app.Window.image_source(fake_win, ultra) and looked == [(first.index, "ctwo")] and first.path is None
       and app.Window.image_source(fake_win, app.find_profile({"codename": "ansuz"})) is None
       and app.Window.image_source(fake_win, None) is None)
 app.latest_image = real_latest

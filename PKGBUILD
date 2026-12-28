@@ -10,7 +10,8 @@ url="https://github.com/misc-de/pocketarch-installer"
 license=(MIT)
 # For the PC, not for the phone. compression.zstd requires Python 3.14 or later.
 # Phones over USB: ssh (Linux on the phone), adb (Android with root), fastboot (restore only).
-depends=('python>=3.14' python-gobject gtk4 libadwaita openssh android-tools iproute2)
+# gpgv checks the signature of the image from the download server.
+depends=('python>=3.14' python-gobject gtk4 libadwaita openssh android-tools iproute2 gnupg)
 optdepends=('android-udev: USB access to phones in adb and fastboot mode')
 makedepends=(gettext)
 # Called plinius-boot before 0.44
