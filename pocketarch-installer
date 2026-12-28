@@ -2536,6 +2536,8 @@ def usb_watched(disconnects):
 # takes. The phone asks once more on its screen and erases itself.
 
 MOTOROLA_PORTAL = "https://en-us.support.motorola.com/app/standalone/bootloader/unlock-your-device-a"
+# The phones of the account; Motorola wants the phone there before it unlocks it
+MOTOROLA_ACCOUNT = "https://en-us.support.motorola.com/app/mcp/my_devices"
 UNLOCK_CODE_RE = re.compile(r"[A-Za-z0-9]{16,32}")
 
 
@@ -7373,9 +7375,8 @@ class RescuePage(Adw.NavigationPage):
 
     def add_motorola_unlock_group(self):
         """Locked Motorola: the unlock data goes to Motorola's website, the code from its mail comes back here."""
-        site = Gtk.Button(child=Adw.ButtonContent(label=_("Open Motorola's website"),
-                                                  icon_name="adw-external-link-symbolic"), halign=Gtk.Align.START)
-        site.connect("clicked", lambda _b: Gtk.UriLauncher(uri=MOTOROLA_PORTAL).launch(self.win, None, None))
+        account, site = (link_button(self.win, label, uri) for label, uri in (
+            (_("Open Motorola account"), MOTOROLA_ACCOUNT), (_("Open unlock page"), MOTOROLA_PORTAL)))
         self.unlock_data = Gtk.Label(label=_("Reading…"), selectable=True, wrap=True, xalign=0, hexpand=True,
                                      wrap_mode=Pango.WrapMode.CHAR, css_classes=["monospace", "caption"])
         copy = copy_button(self.unlock_data.get_label)
@@ -7393,7 +7394,7 @@ class RescuePage(Adw.NavigationPage):
             "The rescue system and restoring need an unlocked bootloader. Motorola gives out the code for it on "
             "its website. Unlocking erases all personal data on the phone: apps, photos, messages and accounts. "
             "Copy anything you still need off the phone first."), motorola_unlock_steps(
-                self.device.access.vars.get("imei", ""), [site], [data_line], [self.unlock_code, self.unlock_button]))
+                self.device.access.vars.get("imei", ""), [account], [site, data_line], [self.unlock_code, self.unlock_button]))
         self.unlock_status = row("", visible=False)
         self.unlock_status.add_prefix(Adw.Spinner())
         group.add(self.unlock_status)
@@ -8399,14 +8400,21 @@ def copy_button(get_text):
     return button
 
 
-def motorola_unlock_steps(imei="", site=(), data=(), code=()):
+def link_button(win, label, uri):
+    button = Gtk.Button(child=Adw.ButtonContent(label=label, icon_name="adw-external-link-symbolic"),
+                        halign=Gtk.Align.START)
+    button.connect("clicked", lambda _b: Gtk.UriLauncher(uri=uri).launch(win, None, None))
+    return button
+
+
+def motorola_unlock_steps(imei="", account=(), data=(), code=()):
     """How to unlock a Motorola with the code from its website, as it went on an Edge 50 Ultra. imei: the phone's
-    first one as its bootloader says it, to copy for the website; shown only, never kept. site, data, code: the
-    widgets of the steps with the website, the unlock data and the code (see steps_group)."""
-    text, copy = _("Open Motorola's website below and sign in. If it asks for it, register the phone with its IMEI "
+    first one as its bootloader says it, to copy for the account; shown only, never kept. account, data, code: the
+    widgets of the steps with the account, the unlock data and the code (see steps_group)."""
+    text, copy = _("Sign in to your Motorola account, or create one, and add the phone there with its IMEI "
                    "(Settings → About phone)."), None
     if re.fullmatch(r"[0-9]{14,16}", imei):
-        text, copy = _("Open Motorola's website below and sign in. If it asks for it, register the phone with its "
+        text, copy = _("Sign in to your Motorola account, or create one, and add the phone there with its "
                        "IMEI: {imei}").format(imei=imei), copy_button(lambda: imei)
     return (
         _("In Android, open Settings → About phone and tap “Build number” seven times until the developer "
@@ -8414,10 +8422,10 @@ def motorola_unlock_steps(imei="", site=(), data=(), code=()):
         _("Connect the phone to the internet, then open Settings → System → Developer options and turn on "
           "“OEM unlocking”."),
         _("Start the bootloader: turn the phone off, then hold Volume down and Power until it appears."),
-        (text, copy, list(site)),
-        (_("Paste the unlock data into the field under “Make sure your device is unlockable”, click “Can my device "
-           "be unlocked?”, agree and request the unlock key. If the button does nothing, open the page in Google "
-           "Chrome or Chromium."), None, list(data)),
+        (text, copy, list(account)),
+        (_("Once the phone is in your account, open Motorola's unlock page. Paste the unlock data into the field "
+           "under “Make sure your device is unlockable”, click “Can my device be unlocked?”, agree and request the "
+           "unlock key. If the button does nothing, open the page in Google Chrome or Chromium."), None, list(data)),
         (_("Motorola sends the code by mail. Enter it below and click “Unlock bootloader”."), None, list(code)),
     )
 

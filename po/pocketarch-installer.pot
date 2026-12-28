@@ -1572,21 +1572,21 @@ msgstr ""
 
 #: pocketarch-installer:5944
 msgid ""
-"The program gpgv is missing, which checks the signature of the image. It "
-"is in the package gnupg (Debian and Ubuntu: gpgv)."
+"The program gpgv is missing, which checks the signature of the image. It is "
+"in the package gnupg (Debian and Ubuntu: gpgv)."
 msgstr ""
 
 #: pocketarch-installer:5990
 msgid ""
-"The image on the download server has no valid signature of PocketArch, so "
-"it is not used. Someone may have changed it. You can still choose a file."
+"The image on the download server has no valid signature of PocketArch, so it "
+"is not used. Someone may have changed it. You can still choose a file."
 msgstr ""
 
 #: pocketarch-installer:6002
 #, python-brace-format
 msgid ""
-"The download server offers an image from {date}, which is too old: it may "
-"be holding back newer ones. It is not used. You can still choose a file."
+"The download server offers an image from {date}, which is too old: it may be "
+"holding back newer ones. It is not used. You can still choose a file."
 msgstr ""
 
 #: pocketarch-installer:6093
@@ -1942,7 +1942,11 @@ msgid "Unlock and erase"
 msgstr ""
 
 #: pocketarch-installer:7290
-msgid "Open Motorola's website"
+msgid "Open Motorola account"
+msgstr ""
+
+#: pocketarch-installer:7290
+msgid "Open unlock page"
 msgstr ""
 
 #: pocketarch-installer:7293
@@ -2694,15 +2698,15 @@ msgstr ""
 
 #: pocketarch-installer:8320
 msgid ""
-"Open Motorola's website below and sign in. If it asks for it, register the "
-"phone with its IMEI (Settings → About phone)."
+"Sign in to your Motorola account, or create one, and add the phone there "
+"with its IMEI (Settings → About phone)."
 msgstr ""
 
 #: pocketarch-installer:8323
 #, python-brace-format
 msgid ""
-"Open Motorola's website below and sign in. If it asks for it, register the "
-"phone with its IMEI: {imei}"
+"Sign in to your Motorola account, or create one, and add the phone there "
+"with its IMEI: {imei}"
 msgstr ""
 
 #: pocketarch-installer:8326
@@ -2725,10 +2729,10 @@ msgstr ""
 
 #: pocketarch-installer:8332
 msgid ""
-"Paste the unlock data into the field under “Make sure your device is "
-"unlockable”, click “Can my device be unlocked?”, agree and request the "
-"unlock key. If the button does nothing, open the page in Google Chrome or "
-"Chromium."
+"Once the phone is in your account, open Motorola's unlock page. Paste the "
+"unlock data into the field under “Make sure your device is unlockable”, "
+"click “Can my device be unlocked?”, agree and request the unlock key. If the "
+"button does nothing, open the page in Google Chrome or Chromium."
 msgstr ""
 
 #: pocketarch-installer:8335

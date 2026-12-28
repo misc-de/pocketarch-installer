@@ -1765,16 +1765,16 @@ msgstr "O servidor de transferências enviou algo inesperado."
 
 #: pocketarch-installer:5944
 msgid ""
-"The program gpgv is missing, which checks the signature of the image. It "
-"is in the package gnupg (Debian and Ubuntu: gpgv)."
+"The program gpgv is missing, which checks the signature of the image. It is "
+"in the package gnupg (Debian and Ubuntu: gpgv)."
 msgstr ""
-"Falta o programa gpgv, que verifica a assinatura da imagem. Está no pacote"
-" gnupg (Debian e Ubuntu: gpgv)."
+"Falta o programa gpgv, que verifica a assinatura da imagem. Está no pacote "
+"gnupg (Debian e Ubuntu: gpgv)."
 
 #: pocketarch-installer:5990
 msgid ""
-"The image on the download server has no valid signature of PocketArch, so "
-"it is not used. Someone may have changed it. You can still choose a file."
+"The image on the download server has no valid signature of PocketArch, so it "
+"is not used. Someone may have changed it. You can still choose a file."
 msgstr ""
 "A imagem no servidor de transferências não tem uma assinatura válida do "
 "PocketArch, por isso não é usada. Alguém pode tê-la alterado. Ainda pode "
@@ -1783,11 +1783,11 @@ msgstr ""
 #: pocketarch-installer:6002
 #, python-brace-format
 msgid ""
-"The download server offers an image from {date}, which is too old: it may "
-"be holding back newer ones. It is not used. You can still choose a file."
+"The download server offers an image from {date}, which is too old: it may be "
+"holding back newer ones. It is not used. You can still choose a file."
 msgstr ""
-"O servidor de transferências oferece uma imagem de {date}, que é demasiado"
-" antiga: pode estar a reter outras mais recentes. Não é usada. Ainda pode "
+"O servidor de transferências oferece uma imagem de {date}, que é demasiado "
+"antiga: pode estar a reter outras mais recentes. Não é usada. Ainda pode "
 "escolher um ficheiro."
 
 #: pocketarch-installer:6093
@@ -2181,8 +2181,12 @@ msgid "Unlock and erase"
 msgstr "Desbloquear e apagar"
 
 #: pocketarch-installer:7290
-msgid "Open Motorola's website"
-msgstr "Abrir o site da Motorola"
+msgid "Open Motorola account"
+msgstr "Abrir a conta Motorola"
+
+#: pocketarch-installer:7290
+msgid "Open unlock page"
+msgstr "Abrir a página de desbloqueio"
 
 #: pocketarch-installer:7293
 msgid "Reading…"
@@ -3044,20 +3048,20 @@ msgstr "Copiar"
 
 #: pocketarch-installer:8320
 msgid ""
-"Open Motorola's website below and sign in. If it asks for it, register the "
-"phone with its IMEI (Settings → About phone)."
+"Sign in to your Motorola account, or create one, and add the phone there "
+"with its IMEI (Settings → About phone)."
 msgstr ""
-"Abra abaixo o site da Motorola e inicie sessão. Se o pedir, registe o "
-"telemóvel com o seu IMEI (Definições → Acerca do telemóvel)."
+"Inicie sessão na sua conta Motorola, ou crie uma, e adicione lá o telemóvel "
+"com o seu IMEI (Definições → Acerca do telemóvel)."
 
 #: pocketarch-installer:8323
 #, python-brace-format
 msgid ""
-"Open Motorola's website below and sign in. If it asks for it, register the "
-"phone with its IMEI: {imei}"
+"Sign in to your Motorola account, or create one, and add the phone there "
+"with its IMEI: {imei}"
 msgstr ""
-"Abra abaixo o site da Motorola e inicie sessão. Se o pedir, registe o "
-"telemóvel com o seu IMEI: {imei}"
+"Inicie sessão na sua conta Motorola, ou crie uma, e adicione lá o telemóvel "
+"com o seu IMEI: {imei}"
 
 #: pocketarch-installer:8326
 msgid ""
@@ -3085,12 +3089,13 @@ msgstr ""
 
 #: pocketarch-installer:8332
 msgid ""
-"Paste the unlock data into the field under “Make sure your device is "
-"unlockable”, click “Can my device be unlocked?”, agree and request the "
-"unlock key. If the button does nothing, open the page in Google Chrome or "
-"Chromium."
+"Once the phone is in your account, open Motorola's unlock page. Paste the "
+"unlock data into the field under “Make sure your device is unlockable”, "
+"click “Can my device be unlocked?”, agree and request the unlock key. If the "
+"button does nothing, open the page in Google Chrome or Chromium."
 msgstr ""
-"Cole os dados de desbloqueio no campo em «Make sure your device is "
+"Quando o telemóvel estiver na sua conta, abra a página de desbloqueio da "
+"Motorola. Cole os dados de desbloqueio no campo em «Make sure your device is "
 "unlockable», clique em «Can my device be unlocked?», aceite e peça a chave "
 "de desbloqueio. Se o botão não fizer nada, abra a página no Google Chrome ou "
 "no Chromium."

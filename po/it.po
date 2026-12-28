@@ -1771,30 +1771,30 @@ msgstr "Il server di download ha inviato qualcosa di inatteso."
 
 #: pocketarch-installer:5944
 msgid ""
-"The program gpgv is missing, which checks the signature of the image. It "
-"is in the package gnupg (Debian and Ubuntu: gpgv)."
+"The program gpgv is missing, which checks the signature of the image. It is "
+"in the package gnupg (Debian and Ubuntu: gpgv)."
 msgstr ""
-"Manca il programma gpgv, che verifica la firma dell’immagine. Si trova nel"
-" pacchetto gnupg (Debian e Ubuntu: gpgv)."
+"Manca il programma gpgv, che verifica la firma dell’immagine. Si trova nel "
+"pacchetto gnupg (Debian e Ubuntu: gpgv)."
 
 #: pocketarch-installer:5990
 msgid ""
-"The image on the download server has no valid signature of PocketArch, so "
-"it is not used. Someone may have changed it. You can still choose a file."
+"The image on the download server has no valid signature of PocketArch, so it "
+"is not used. Someone may have changed it. You can still choose a file."
 msgstr ""
 "L’immagine sul server di download non ha una firma valida di PocketArch, "
-"quindi non viene usata. Qualcuno potrebbe averla modificata. Puoi comunque"
-" scegliere un file."
+"quindi non viene usata. Qualcuno potrebbe averla modificata. Puoi comunque "
+"scegliere un file."
 
 #: pocketarch-installer:6002
 #, python-brace-format
 msgid ""
-"The download server offers an image from {date}, which is too old: it may "
-"be holding back newer ones. It is not used. You can still choose a file."
+"The download server offers an image from {date}, which is too old: it may be "
+"holding back newer ones. It is not used. You can still choose a file."
 msgstr ""
 "Il server di download offre un’immagine del {date}, che è troppo vecchia: "
-"forse ne trattiene di più recenti. Non viene usata. Puoi comunque "
-"scegliere un file."
+"forse ne trattiene di più recenti. Non viene usata. Puoi comunque scegliere "
+"un file."
 
 #: pocketarch-installer:6093
 msgid "Checking the image that was downloaded earlier"
@@ -2188,8 +2188,12 @@ msgid "Unlock and erase"
 msgstr "Sblocca e cancella"
 
 #: pocketarch-installer:7290
-msgid "Open Motorola's website"
-msgstr "Apri il sito web di Motorola"
+msgid "Open Motorola account"
+msgstr "Apri l'account Motorola"
+
+#: pocketarch-installer:7290
+msgid "Open unlock page"
+msgstr "Apri la pagina di sblocco"
 
 #: pocketarch-installer:7293
 msgid "Reading…"
@@ -3052,20 +3056,20 @@ msgstr "Copia"
 
 #: pocketarch-installer:8320
 msgid ""
-"Open Motorola's website below and sign in. If it asks for it, register the "
-"phone with its IMEI (Settings → About phone)."
+"Sign in to your Motorola account, or create one, and add the phone there "
+"with its IMEI (Settings → About phone)."
 msgstr ""
-"Apri qui sotto il sito web di Motorola e accedi. Se lo chiede, registra il "
-"telefono con il suo IMEI (Impostazioni → Informazioni sul telefono)."
+"Accedi al tuo account Motorola, o creane uno, e aggiungi lì il telefono con "
+"il suo IMEI (Impostazioni → Informazioni sul telefono)."
 
 #: pocketarch-installer:8323
 #, python-brace-format
 msgid ""
-"Open Motorola's website below and sign in. If it asks for it, register the "
-"phone with its IMEI: {imei}"
+"Sign in to your Motorola account, or create one, and add the phone there "
+"with its IMEI: {imei}"
 msgstr ""
-"Apri qui sotto il sito web di Motorola e accedi. Se lo chiede, registra il "
-"telefono con il suo IMEI: {imei}"
+"Accedi al tuo account Motorola, o creane uno, e aggiungi lì il telefono con "
+"il suo IMEI: {imei}"
 
 #: pocketarch-installer:8326
 msgid ""
@@ -3093,11 +3097,12 @@ msgstr ""
 
 #: pocketarch-installer:8332
 msgid ""
-"Paste the unlock data into the field under “Make sure your device is "
-"unlockable”, click “Can my device be unlocked?”, agree and request the "
-"unlock key. If the button does nothing, open the page in Google Chrome or "
-"Chromium."
+"Once the phone is in your account, open Motorola's unlock page. Paste the "
+"unlock data into the field under “Make sure your device is unlockable”, "
+"click “Can my device be unlocked?”, agree and request the unlock key. If the "
+"button does nothing, open the page in Google Chrome or Chromium."
 msgstr ""
+"Quando il telefono è nel tuo account, apri la pagina di sblocco di Motorola. "
 "Incolla i dati di sblocco nel campo sotto “Make sure your device is "
 "unlockable”, fai clic su “Can my device be unlocked?”, accetta e richiedi la "
 "chiave di sblocco. Se il pulsante non fa nulla, apri la pagina in Google "

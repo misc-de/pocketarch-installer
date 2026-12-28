@@ -1790,26 +1790,26 @@ msgstr "Le serveur de téléchargement a envoyé quelque chose d’inattendu."
 
 #: pocketarch-installer:5944
 msgid ""
-"The program gpgv is missing, which checks the signature of the image. It "
-"is in the package gnupg (Debian and Ubuntu: gpgv)."
+"The program gpgv is missing, which checks the signature of the image. It is "
+"in the package gnupg (Debian and Ubuntu: gpgv)."
 msgstr ""
 "Il manque le programme gpgv, qui vérifie la signature de l’image. Il se "
 "trouve dans le paquet gnupg (Debian et Ubuntu : gpgv)."
 
 #: pocketarch-installer:5990
 msgid ""
-"The image on the download server has no valid signature of PocketArch, so "
-"it is not used. Someone may have changed it. You can still choose a file."
+"The image on the download server has no valid signature of PocketArch, so it "
+"is not used. Someone may have changed it. You can still choose a file."
 msgstr ""
 "L’image du serveur de téléchargement n’a pas de signature valide de "
-"PocketArch, elle n’est donc pas utilisée. Quelqu’un l’a peut-être "
-"modifiée. Vous pouvez toujours choisir un fichier."
+"PocketArch, elle n’est donc pas utilisée. Quelqu’un l’a peut-être modifiée. "
+"Vous pouvez toujours choisir un fichier."
 
 #: pocketarch-installer:6002
 #, python-brace-format
 msgid ""
-"The download server offers an image from {date}, which is too old: it may "
-"be holding back newer ones. It is not used. You can still choose a file."
+"The download server offers an image from {date}, which is too old: it may be "
+"holding back newer ones. It is not used. You can still choose a file."
 msgstr ""
 "Le serveur de téléchargement propose une image du {date}, qui est trop "
 "ancienne : il en retient peut-être de plus récentes. Elle n’est pas "
@@ -2210,8 +2210,12 @@ msgid "Unlock and erase"
 msgstr "Déverrouiller et effacer"
 
 #: pocketarch-installer:7290
-msgid "Open Motorola's website"
-msgstr "Ouvrir le site web de Motorola"
+msgid "Open Motorola account"
+msgstr "Ouvrir le compte Motorola"
+
+#: pocketarch-installer:7290
+msgid "Open unlock page"
+msgstr "Ouvrir la page de déverrouillage"
 
 #: pocketarch-installer:7293
 msgid "Reading…"
@@ -3078,21 +3082,20 @@ msgstr "Copier"
 
 #: pocketarch-installer:8320
 msgid ""
-"Open Motorola's website below and sign in. If it asks for it, register the "
-"phone with its IMEI (Settings → About phone)."
+"Sign in to your Motorola account, or create one, and add the phone there "
+"with its IMEI (Settings → About phone)."
 msgstr ""
-"Ouvrez ci-dessous le site web de Motorola et connectez-vous. S’il le "
-"demande, enregistrez le téléphone avec son IMEI (Paramètres → À propos du "
-"téléphone)."
+"Connectez-vous à votre compte Motorola, ou créez-en un, et ajoutez-y le "
+"téléphone avec son IMEI (Paramètres → À propos du téléphone)."
 
 #: pocketarch-installer:8323
 #, python-brace-format
 msgid ""
-"Open Motorola's website below and sign in. If it asks for it, register the "
-"phone with its IMEI: {imei}"
+"Sign in to your Motorola account, or create one, and add the phone there "
+"with its IMEI: {imei}"
 msgstr ""
-"Ouvrez ci-dessous le site web de Motorola et connectez-vous. S’il le "
-"demande, enregistrez le téléphone avec son IMEI : {imei}"
+"Connectez-vous à votre compte Motorola, ou créez-en un, et ajoutez-y le "
+"téléphone avec son IMEI : {imei}"
 
 #: pocketarch-installer:8326
 msgid ""
@@ -3121,15 +3124,16 @@ msgstr ""
 
 #: pocketarch-installer:8332
 msgid ""
-"Paste the unlock data into the field under “Make sure your device is "
-"unlockable”, click “Can my device be unlocked?”, agree and request the "
-"unlock key. If the button does nothing, open the page in Google Chrome or "
-"Chromium."
+"Once the phone is in your account, open Motorola's unlock page. Paste the "
+"unlock data into the field under “Make sure your device is unlockable”, "
+"click “Can my device be unlocked?”, agree and request the unlock key. If the "
+"button does nothing, open the page in Google Chrome or Chromium."
 msgstr ""
-"Collez les données de déverrouillage dans le champ sous « Make sure your "
-"device is unlockable », cliquez sur « Can my device be unlocked? », acceptez "
-"et demandez la clé de déverrouillage. Si le bouton ne fait rien, ouvrez la "
-"page dans Google Chrome ou Chromium."
+"Une fois le téléphone dans votre compte, ouvrez la page de déverrouillage de "
+"Motorola. Collez les données de déverrouillage dans le champ sous « Make "
+"sure your device is unlockable », cliquez sur « Can my device be "
+"unlocked? », acceptez et demandez la clé de déverrouillage. Si le bouton ne "
+"fait rien, ouvrez la page dans Google Chrome ou Chromium."
 
 #: pocketarch-installer:8335
 msgid ""

@@ -1749,16 +1749,16 @@ msgstr "Serwer pobierania przysłał coś nieoczekiwanego."
 
 #: pocketarch-installer:5944
 msgid ""
-"The program gpgv is missing, which checks the signature of the image. It "
-"is in the package gnupg (Debian and Ubuntu: gpgv)."
+"The program gpgv is missing, which checks the signature of the image. It is "
+"in the package gnupg (Debian and Ubuntu: gpgv)."
 msgstr ""
-"Brakuje programu gpgv, który sprawdza podpis obrazu. Jest w pakiecie gnupg"
-" (Debian i Ubuntu: gpgv)."
+"Brakuje programu gpgv, który sprawdza podpis obrazu. Jest w pakiecie gnupg "
+"(Debian i Ubuntu: gpgv)."
 
 #: pocketarch-installer:5990
 msgid ""
-"The image on the download server has no valid signature of PocketArch, so "
-"it is not used. Someone may have changed it. You can still choose a file."
+"The image on the download server has no valid signature of PocketArch, so it "
+"is not used. Someone may have changed it. You can still choose a file."
 msgstr ""
 "Obraz na serwerze pobierania nie ma ważnego podpisu PocketArch, więc nie "
 "zostanie użyty. Ktoś mógł go zmienić. Nadal możesz wybrać plik."
@@ -1766,8 +1766,8 @@ msgstr ""
 #: pocketarch-installer:6002
 #, python-brace-format
 msgid ""
-"The download server offers an image from {date}, which is too old: it may "
-"be holding back newer ones. It is not used. You can still choose a file."
+"The download server offers an image from {date}, which is too old: it may be "
+"holding back newer ones. It is not used. You can still choose a file."
 msgstr ""
 "Serwer pobierania oferuje obraz z {date}, który jest za stary: być może "
 "wstrzymuje nowsze. Nie zostanie użyty. Nadal możesz wybrać plik."
@@ -2163,8 +2163,12 @@ msgid "Unlock and erase"
 msgstr "Odblokuj i usuń dane"
 
 #: pocketarch-installer:7290
-msgid "Open Motorola's website"
-msgstr "Otwórz stronę Motoroli"
+msgid "Open Motorola account"
+msgstr "Otwórz konto Motorola"
+
+#: pocketarch-installer:7290
+msgid "Open unlock page"
+msgstr "Otwórz stronę odblokowania"
 
 #: pocketarch-installer:7293
 msgid "Reading…"
@@ -3026,20 +3030,20 @@ msgstr "Kopiuj"
 
 #: pocketarch-installer:8320
 msgid ""
-"Open Motorola's website below and sign in. If it asks for it, register the "
-"phone with its IMEI (Settings → About phone)."
+"Sign in to your Motorola account, or create one, and add the phone there "
+"with its IMEI (Settings → About phone)."
 msgstr ""
-"Otwórz poniżej stronę Motoroli i zaloguj się. Jeśli o to poprosi, "
-"zarejestruj telefon jego numerem IMEI (Ustawienia → Informacje o telefonie)."
+"Zaloguj się na swoje konto Motorola lub je utwórz i dodaj tam telefon, "
+"podając jego numer IMEI (Ustawienia → Informacje o telefonie)."
 
 #: pocketarch-installer:8323
 #, python-brace-format
 msgid ""
-"Open Motorola's website below and sign in. If it asks for it, register the "
-"phone with its IMEI: {imei}"
+"Sign in to your Motorola account, or create one, and add the phone there "
+"with its IMEI: {imei}"
 msgstr ""
-"Otwórz poniżej stronę Motoroli i zaloguj się. Jeśli o to poprosi, "
-"zarejestruj telefon jego numerem IMEI: {imei}"
+"Zaloguj się na swoje konto Motorola lub je utwórz i dodaj tam telefon, "
+"podając jego numer IMEI: {imei}"
 
 #: pocketarch-installer:8326
 msgid ""
@@ -3067,11 +3071,12 @@ msgstr ""
 
 #: pocketarch-installer:8332
 msgid ""
-"Paste the unlock data into the field under “Make sure your device is "
-"unlockable”, click “Can my device be unlocked?”, agree and request the "
-"unlock key. If the button does nothing, open the page in Google Chrome or "
-"Chromium."
+"Once the phone is in your account, open Motorola's unlock page. Paste the "
+"unlock data into the field under “Make sure your device is unlockable”, "
+"click “Can my device be unlocked?”, agree and request the unlock key. If the "
+"button does nothing, open the page in Google Chrome or Chromium."
 msgstr ""
+"Gdy telefon jest już na Twoim koncie, otwórz stronę odblokowania Motoroli. "
 "Wklej dane odblokowania w pole pod „Make sure your device is unlockable”, "
 "kliknij „Can my device be unlocked?”, zaakceptuj i poproś o klucz "
 "odblokowania. Jeśli przycisk nic nie robi, otwórz stronę w Google Chrome lub "

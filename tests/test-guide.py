@@ -3368,8 +3368,8 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
     locked = app.Device("fastboot:ZY1", "fastboot", MotoAccess("no"), {"codename": "ctwo", "serial": "ZY1"})
     moto_page = app.RescuePage(moto_win, locked)
     shown = texts(moto_page)
-    check("a locked Ultra: the unlock data, Motorola's website, the code; no firmware yet",
-          {data, "Open Motorola's website", "Unlock bootloader…"} <= shown
+    check("a locked Ultra: the unlock data, Motorola's account and unlock page, the code; no firmware yet",
+          {data, "Open Motorola account", "Open unlock page", "Unlock bootloader…"} <= shown
           and moto_page.unlock_code.get_placeholder_text() == "Code from Motorola's mail"
           and "Motorola firmware" not in shown and not any("Volume down and confirm with Power" in t for t in shown)
           and locked.key not in scanner.busy)
@@ -3381,11 +3381,23 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
     check("the same on a locked Plinius", "Unlock bootloader…" in texts(plain) and not {"Phone", "Rescue system"} & texts(plain))
     steps = {w.get_title()[:12]: w for w in widgets(moto_page) if isinstance(w, app.Adw.PreferencesRow)}
     inside = lambda start: widgets(next(w for title, w in steps.items() if start.startswith(title)))
-    check("the website, the unlock data and the code are part of the step that needs them",
-          "Open Motorola's website" in texts(next(w for w in steps.values() if w.get_title().startswith("Open Motorola's")))
-          and moto_page.unlock_data in inside("Paste the unlock data")
+    order = [w.get_title() for w in widgets(moto_page) if isinstance(w, app.Adw.PreferencesRow)]
+    check("first the phone goes into the Motorola account, then to the unlock page",
+          next(n for n, t in enumerate(order) if t.startswith("Sign in to your Motorola account")) + 1
+          == next(n for n, t in enumerate(order) if t.startswith("Once the phone is in your account")))
+    opened = []
+    real_launcher, app.Gtk.UriLauncher = app.Gtk.UriLauncher, lambda uri: types.SimpleNamespace(
+        launch=lambda *_a: opened.append(uri))
+    for label in ("Open Motorola account", "Open unlock page"):
+        next(w for w in widgets(moto_page) if isinstance(w, app.Gtk.Button) and label in texts(w)).emit("clicked")
+    app.Gtk.UriLauncher = real_launcher
+    check("each button opens its own page", opened == [app.MOTOROLA_ACCOUNT, app.MOTOROLA_PORTAL])
+    check("the account, the unlock page with the unlock data and the code are part of the step that needs them",
+          "Open Motorola account" in {t for w in inside("Sign in to your Motorola account") for t in texts(w)}
+          and "Open unlock page" in {t for w in inside("Once the phone is in your account") for t in texts(w)}
+          and moto_page.unlock_data in inside("Once the phone is in your account")
           and {moto_page.unlock_code, moto_page.unlock_button} <= set(inside("Motorola sends the code"))
-          and not {"Unlock data", "Open Motorola's website", "Code from Motorola's mail"}
+          and not {"Unlock data", "Open Motorola account", "Open unlock page", "Code from Motorola's mail"}
           & {w.get_title() for w in widgets(moto_page) if isinstance(w, app.Adw.PreferencesRow)})
     check("without an IMEI from the bootloader: where to find it", any("(Settings → About phone)." in t for t in shown))
     with_imei = app.Device("fastboot:ZY1", "fastboot", MotoAccess("no"), {"codename": "ctwo", "serial": "ZY1"})
@@ -3395,7 +3407,7 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
                and "350000000000006" in w.get_title()]
     copies = [w for w in widgets(step) if isinstance(w, app.Gtk.Button) and w.get_tooltip_text() == "Copy"]
     check("the first IMEI stands in the step that needs it, with a button to copy it", len(copies) == 1
-          and "register the phone with its IMEI: 350000000000006" in step.get_title()
+          and "add the phone there with its IMEI: 350000000000006" in step.get_title()
           and not any("(Settings → About phone)." in t for t in texts(imei_page))
           and "350000000000006" not in str(moto_win.config))
     with_imei.access.vars["imei"] = "<b>not a number"

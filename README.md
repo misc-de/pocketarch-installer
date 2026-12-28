@@ -211,8 +211,9 @@ through the bootloader into the rescue system, and **Advanced…**, where its Sy
 and bootloader". What its pages do, as the phone behaved:
 
 - **Unlocking:** its bootloader takes a code from Motorola. The page reads the unlock data from the
-  bootloader (`fastboot oem get_unlock_data`, the lines joined) to copy, opens Motorola's website (its button
-  may do nothing outside Google Chrome or Chromium), and takes the code from Motorola's mail for
+  bootloader (`fastboot oem get_unlock_data`, the lines joined) to copy, leads first to the Motorola account,
+  where the phone has to be added with its IMEI, then to Motorola's unlock page (its button may do nothing
+  outside Google Chrome or Chromium), and takes the code from Motorola's mail for
   `fastboot oem unlock`. The phone asks once more and erases itself. Its bootloader knows no `unlocked`
   variable; the app reads `securestate` (`flashing_unlocked`, `oem_locked`).
 - **Restoring:** its bootloader lists no partition sizes in `getvar all`; the app asks for those of the
