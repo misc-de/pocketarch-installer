@@ -252,18 +252,24 @@ and bootloader". What its pages do, as the phone behaved:
   Plinius image), and its boot images go to no other phone.
 
 - **Without root** nothing on a Motorola gives out its `init_boot`, and without the original the app writes no
-  rescue system. Its pages then ask for the unpacked Motorola package of exactly the build on the phone
-  (compared with the bootloader's `ro.build.fingerprint`), keep its `init_boot` with the checksum the package's
-  own `vbmeta` has for it, and write nothing of it. After writing a whole package the app keeps it by itself.
+  rescue system. When the rescue system starts, the app therefore first downloads `vbmeta.img` and `init_boot.img` of
+  exactly the build on the phone (the bootloader's `ro.build.fingerprint`) from
+  `https://dl.pocketarch.eu/images/CODENAME/firmware/BUILD/` (`fetch_firmware_original`). It does not trust the server
+  with them: `vbmeta` must carry the signature of Motorola's key (`MOTOROLA_AVB_KEY`) and name this phone and build,
+  and `init_boot` must match the checksum `vbmeta` has for it. The request names the build, nothing else about the
+  phone. `tools/firmware-original.py` lays the files of a new build out for the server, after the same checks.
+  Only if the server does not have the build or cannot be reached, the page asks for the unpacked Motorola package
+  of that build, keeps its `init_boot` with the checksum of the package's own `vbmeta`, and writes nothing of it.
+  After writing a whole package the app keeps it by itself.
   A package that erases data of the modem (MediaTek: `nvdata`) says so before it is written.
 
 ## Motorola Edge 50 Neo
 
-The Edge 50 Neo (`vienna`, MediaTek MT6878) takes the same way. Unlocking has worked on the phone, nothing
-else has run on it yet, and there is no image for it. What else its bootloader can do is not known, so the app expects no more of it than of the
-Plinius's: the rescue system goes into `init_boot`. The original goes back from the bootloader, and its
-checksum is known from the package before the rescue system starts for the first time, so the phone finds back to
-Android even if the rescue system does not start on it.
+The Edge 50 Neo (`vienna`, MediaTek MT6878) takes the same way. On the phone itself unlocking, the rescue system, a
+backup of the whole phone and the way back to Android have worked. Restoring a backup and writing Motorola's firmware
+have not been tried on it, and there is no image for it. The rescue system goes into `init_boot`, as on the Plinius.
+The bootloader writes it and, afterwards, the original; its checksum is known from Motorola's `vbmeta` before the
+rescue system starts for the first time, so the phone finds back to Android even if the rescue system does not start.
 
 If the PC's kernel log shows the USB link failing during a backup, restore or firmware (a port shut down for
 interference, "EMI"), the error names the cable and the port as the likely cause.

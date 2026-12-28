@@ -1531,7 +1531,8 @@ check("an image for the phone goes on to the question, one for another is closed
       confirmed == [good] and alerts == ["made for another phone"] and closed == ["bad"])
 rendered = []
 page_stub = types.SimpleNamespace(render=lambda: rendered.append(True), device=types.SimpleNamespace(profile=ultra),
-                                  win=types.SimpleNamespace(image_source=lambda profile: first), download_bar=None)
+                                  win=types.SimpleNamespace(image_source=lambda profile: first), download_bar=None,
+                                  sending=False)
 app.ChangePage.image_changed(page_stub)
 app.ChangePage.image_progress(page_stub)
 page_stub.win.image_source = lambda profile: None
@@ -1958,7 +1959,7 @@ class FlashAccess(WaitingBootloader):
 real_ramdisk = app.rescue_ramdisk_data
 app.rescue_ramdisk_data = lambda serial="", accent="": b"the rescue system " + app.RESCUE_MARK
 flashing = types.SimpleNamespace(access=FlashAccess(), serial="P1", info={},
-                                 profile=types.SimpleNamespace(rescue_partition="init_boot", ota_index="",
+                                 profile=types.SimpleNamespace(rescue_partition="init_boot", ota_index="", unlock="",
                                                                back_from_rescue=False))
 menu_cfg = {"boot_menu": {"P1": {"menu": True, "default_own": False, "default": "rom1.conf"}}}
 app.flash_rescue(flashing, menu_cfg, lambda text: None)
@@ -2980,7 +2981,7 @@ template = bytearray(4096)
 template[:8] = b"ANDROID!"
 struct.pack_into("<I", template, 40, 4)
 app.keep_candidate("M1", "init_boot", "running-system", bytes(template) + b"magisk ramdisk")
-ultra = types.SimpleNamespace(access=MotoBootloader(), serial="M1", info={},
+ultra = types.SimpleNamespace(access=MotoBootloader(), serial="M1", mode="fastboot", info={},
                               profile=next(p for p in app.PROFILES if p.id == "motorola-ctwo"))
 cfg_ultra = {}
 app.flash_rescue(ultra, cfg_ultra, lambda text: None)
@@ -3330,6 +3331,140 @@ check("after an update of Android it asks again", app.firmware_original(updated,
 seen_cfg = dict(neo_cfg, init_boot_seen={"NEO1": {"slot": "a", "android": True}})
 check("a patched init_boot the app saw comes before the one of the package", app.firmware_original(neo, seen_cfg) is None)
 
+# The same from the download server, which is not trusted: only what Motorola signed for exactly this build counts.
+# Signed here by a key of the test's own, in Motorola's place
+key_file = str(tmp / "avb-test.pem")
+subprocess.run(["openssl", "genrsa", "-out", key_file, "2048"], check=True, capture_output=True)
+modulus = bytes.fromhex(subprocess.run(["openssl", "rsa", "-in", key_file, "-noout", "-modulus"], check=True,
+                                       capture_output=True, text=True).stdout.strip().split("=")[1])
+public_key = (2048).to_bytes(4, "big") + bytes(4) + modulus + bytes(256)
+
+
+def avb_property(key, value):
+    body = len(key).to_bytes(8, "big") + len(value).to_bytes(8, "big") + key + b"\0" + value + b"\0"
+    body += bytes(-len(body) % 8)
+    return bytes(8) + len(body).to_bytes(8, "big") + body
+
+
+def signed_vbmeta(image, codename="vienna", vendor="a587a", system="033ec3"):
+    """vbmeta_for(image) as Motorola makes it: which build it is of, the public key and a signature."""
+    descriptors = vbmeta_for(image)[256:]
+    for part, number in (("vendor", vendor), ("product", system)):
+        descriptors += avb_property(f"com.android.build.{part}.fingerprint".encode(),
+                                    f"motorola/{codename}_g/{codename}:16/W1UIS36H.39-25-8/{number}:user/release-keys".encode())
+    aux = descriptors + public_key
+    header = bytearray(256)
+    header[:4] = b"AVB0"
+    # Authentication block: the hash (32), then the signature (256); the key behind the descriptors
+    for at, value in ((12, 320), (20, len(aux)), (32, 0), (40, 32), (48, 32), (56, 256), (64, len(descriptors)),
+                      (72, len(public_key)), (96, 0), (104, len(descriptors))):
+        header[at:at + 8] = value.to_bytes(8, "big")
+    header[28:32] = (1).to_bytes(4, "big")
+    signature = subprocess.run(["openssl", "dgst", "-sha256", "-sign", key_file], input=bytes(header) + aux, check=True,
+                               capture_output=True).stdout
+    return bytes(header) + hashlib.sha256(bytes(header) + aux).digest() + signature + bytes(32) + aux
+
+
+good_vbmeta = signed_vbmeta(neo_init)
+real_key, app.MOTOROLA_AVB_KEY = app.MOTOROLA_AVB_KEY, hashlib.sha256(public_key).hexdigest()
+check("Motorola's signature on vbmeta, and the build it names", app.avb_signed_by(good_vbmeta, app.MOTOROLA_AVB_KEY)
+      and app.avb_motorola_build(good_vbmeta) == ("vienna", "a587a-033ec3") and app.avb_motorola_build(neo_vbmeta) == ("", ""))
+changed = good_vbmeta.replace(b"/a587a:", b"/a587b:")
+check("not with another key, a changed byte, a part missing or no signature at all",
+      changed != good_vbmeta and not any((
+          app.avb_signed_by(good_vbmeta, real_key), app.avb_signed_by(changed, app.MOTOROLA_AVB_KEY),
+          app.avb_signed_by(good_vbmeta[:-600], app.MOTOROLA_AVB_KEY), app.avb_signed_by(neo_vbmeta, app.MOTOROLA_AVB_KEY),
+          app.avb_signed_by(b"", app.MOTOROLA_AVB_KEY),
+          app.avb_signed_by(good_vbmeta[:256 + 40] + bytes(8) + good_vbmeta[256 + 48:], app.MOTOROLA_AVB_KEY))))
+
+server, asked = {}, []
+
+
+def from_server(url, timeout=0):
+    asked.append(url)
+    answer = server.get(url.rsplit("/", 1)[1], 404)
+    if isinstance(answer, int):
+        raise urllib.error.HTTPError(url, answer, "no", {}, io.BytesIO())
+    if isinstance(answer, Exception):
+        raise answer
+    return io.BytesIO(answer)
+
+
+real_urlopen, app.urllib.request.urlopen = app.urllib.request.urlopen, from_server
+fetched = neo_phone("NEO6")
+fetched.profile = app.find_profile(fetched.info)
+fetched_cfg = {}
+for name, files_there, words in (
+        ("a build the server does not have", {}, "does not have the original init_boot"),
+        ("a server in trouble", {"vbmeta.img": 503}, "could not be downloaded: HTTP Error 503"),
+        ("no network", {"vbmeta.img": urllib.error.URLError("no route")}, "could not be downloaded: no route"),
+        ("a vbmeta nobody signed", {"vbmeta.img": neo_vbmeta, "init_boot.img": neo_init}, "not the one Motorola signed"),
+        ("another build", {"vbmeta.img": signed_vbmeta(neo_init, vendor="ffffa"), "init_boot.img": neo_init},
+         "not the one Motorola signed"),
+        ("another phone", {"vbmeta.img": signed_vbmeta(neo_init, codename="ctwo"), "init_boot.img": neo_init},
+         "not the one Motorola signed"),
+        ("another init_boot", {"vbmeta.img": good_vbmeta, "init_boot.img": neo_init[:-1] + b"x"},
+         "not the one Motorola signed")):
+    server.clear()
+    server.update(files_there)
+    try:
+        app.fetch_firmware_original(fetched, fetched_cfg, lambda text: None)
+        check(f"refused from the server: {name}", False)
+    except app.Failed as e:
+        check(f"refused from the server: {name}", words in str(e) and app.original_missing(fetched, fetched_cfg) == str(e)
+              and fetched_cfg == {} and not app.candidates("NEO6", "init_boot"))
+unnamed = neo_phone("NEO6", **{"ro.build.fingerprint[0]": "", "ro.build.fingerprint[1]": ""})
+unnamed.profile = fetched.profile
+asked.clear()
+try:
+    app.fetch_firmware_original(unnamed, fetched_cfg, lambda text: None)
+    check("a phone that does not name its build: nothing asked", False)
+except app.Failed as e:
+    check("a phone that does not name its build: nothing asked", "does not say which build" in str(e) and asked == [])
+app.ORIGINAL_MISSING.pop(("NEO6", ""), None)
+server.update({"vbmeta.img": good_vbmeta, "init_boot.img": neo_init})
+app.fetch_firmware_original(fetched, fetched_cfg, lambda text: None)
+check("the right one: from the folder of phone and build, without a word about which phone asks",
+      asked == [app.IMAGE_SERVER + "vienna/firmware/W1UIS36H.39-25-8_a587a-033ec3/" + n for n in ("vbmeta.img", "init_boot.img")]
+      and "NEO6" not in "".join(asked))
+check("kept as if it came from the package, and nothing is missing any more",
+      app.firmware_original(fetched, fetched_cfg) == app.avb_hashes(good_vbmeta)["init_boot"]
+      and not app.needs_firmware_original(fetched, fetched_cfg) and app.original_missing(fetched, fetched_cfg) == "")
+
+# tools/firmware-original.py lays the two files out where the app looks
+tool_loader = importlib.machinery.SourceFileLoader("firmware_original_tool", str(here.parent / "tools/firmware-original.py"))
+tool = importlib.util.module_from_spec(importlib.util.spec_from_loader(tool_loader.name, tool_loader))
+tool_loader.exec_module(tool)
+tool.app.MOTOROLA_AVB_KEY = app.MOTOROLA_AVB_KEY
+two, laid = tmp / "two files", tmp / "laid out"
+two.mkdir()
+(two / "init_boot.img").write_bytes(neo_init)
+(two / "vbmeta.img").write_bytes(good_vbmeta)
+(two / "vbmeta_system.img").write_bytes(b"another image")
+for text, words in (("", "neither"), ("W1UIS36H.39-25-8 ../x", "unexpected build"),
+                    ("W1UIS36H.39-25-8 a587a-ffffff", "not of W1UIS36H")):
+    if text:
+        (two / "BUILD.txt").write_text(text)
+    try:
+        tool.lay_out(two, laid)
+        check(f"the tool refuses: {words}", False)
+    except SystemExit as e:
+        check(f"the tool refuses: {words}", words in str(e) and not laid.exists())
+(two / "BUILD.txt").write_text("W1UIS36H.39-25-8 a587a-033ec3\n")
+there = tool.lay_out(two, laid)
+check("the tool lays the files out where the app asks for them",
+      app.IMAGE_SERVER + str(there.relative_to(laid)) + "/" == app.firmware_original_url(fetched)
+      and (there / "init_boot.img").read_bytes() == neo_init and (there / "vbmeta.img").read_bytes() == good_vbmeta)
+for name, content, words in (("vbmeta.img", neo_vbmeta, "not signed"), ("init_boot.img", b"ANDROID!x", "not the one")):
+    kept = (two / name).read_bytes()
+    (two / name).write_bytes(content)
+    try:
+        tool.lay_out(two, laid)
+        check(f"the tool refuses a wrong {name}", False)
+    except SystemExit as e:
+        check(f"the tool refuses a wrong {name}", words in str(e))
+    (two / name).write_bytes(kept)
+
 # The rescue system goes in, never starts, and the original goes back from the bootloader
 written = []
 neo.access.load = lambda: None
@@ -3348,7 +3483,25 @@ original = app.look_for_original(neo, neo_cfg, app.pending_rescue(neo_cfg, "NEO1
 app.write_original(neo, neo_cfg, original, lambda text: None)
 check("back from the bootloader: exactly Motorola's image, and the phone starts",
       written == [("init_boot_a", neo_init), "reboot"] and "NEO1" not in neo_cfg["rescue_in"])
+# A phone the app knows nothing of: the rescue system gets the original itself first, and without it writes nothing
+for there_is_one in (False, True):
+    fresh, fresh_cfg = neo_phone("NEO7"), {}
+    fresh.profile = app.find_profile(fresh.info)
+    fresh.access.load = lambda: None
+    fresh.access.ask_sizes = lambda names, a=fresh.access: a.sizes.update({n: 8 << 20 for n in names})
+    fresh.access.reboot = lambda target="": written.append("reboot")
+    written.clear()
+    server.clear()
+    server.update({"vbmeta.img": good_vbmeta, "init_boot.img": neo_init} if there_is_one else {})
+    try:
+        app.flash_rescue(fresh, fresh_cfg, lambda text: None)
+        check("fetched on the way: the rescue system goes in, the way back is known", there_is_one
+              and [w[0] for w in written[:1]] == ["init_boot_a"]
+              and fresh_cfg["rescue_in"]["NEO7"]["expected"] == app.avb_hashes(good_vbmeta)["init_boot"])
+    except app.Failed:
+        check("no original: nothing is written", not there_is_one and written == [] and "rescue_in" not in fresh_cfg)
 app.fastboot_flash, app.rescue_ramdisk_data = real_flash, real_ramdisk
+app.urllib.request.urlopen, app.MOTOROLA_AVB_KEY = real_urlopen, real_key
 
 written_cfg = {"init_boot_seen": {"NEO2": {"slot": "a"}}, "phone_system": {"NEO2": {"slot": "a"}}}
 app.keep_firmware_original("NEO2", written_cfg, app.read_flashfile(str(fw_dir)), written=True)
@@ -3519,24 +3672,64 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
           and not any("untouched" in t or "Nothing on it changes" in t for t in shown))
     in_bootloader = app.Device("fastboot:ZY1", "fastboot", MotoAccess("yes"),
                                {"codename": "ctwo", "serial": "ZY1", "slot": "a"})
-    # Never rooted: Motorola's package first, and locked: on to unlocking, not back a page
+    # Never rooted: the app gets the original itself when the rescue system starts; the package only if it cannot
+    win.image_source = lambda profile: None
     neo_page = app.ChangePage(win, neo_phone("NEO3"))
     shown = texts(neo_page)
-    check("a Neo without root: which build, and the package it waits for; no rescue system yet",
-          {"Motorola firmware", "Build on the phone", "W1UIS36H.39-25-8 a587a-033ec3", "Choose firmware folder…"} <= shown
-          and "Start rescue system" not in shown)
-    real_choose, real_alert, alerts = app.choose_firmware, app.alert, []
-    app.choose_firmware = lambda win, done: done(str(tmp / "nowhere"))
+    check("a Neo without root: the rescue system can start at once, no word about a package",
+          "Start rescue system" in shown and any("downloads Motorola's original first" in t for t in shown)
+          and not {"One file is missing", "Choose firmware folder…"} & shown)
+    neo_images = types.SimpleNamespace(looking=True, offer=None, offer_error="", path=None, listeners={})
+    win.image_source = lambda profile: neo_images
+    no_image = "There is no PocketArch image for this phone yet"
+    hinted = app.ChangePage(win, neo_phone("NEO3"))
+    check("while the app still looks for an image it says nothing", not any(no_image in t for t in texts(hinted)))
+    neo_images.looking, hinted.sending = False, True
+    neo_images.listeners[hinted].image_changed()
+    check("nothing is drawn anew while the rescue system is written", not any(no_image in t for t in texts(hinted)))
+    hinted.sending = False
+    neo_images.listeners[hinted].image_changed()
+    check("no image for the phone: said before the rescue system starts", any(no_image in t for t in texts(hinted)))
+    win.image_source = lambda profile: None
+    real_choose, real_alert, real_rescue, alerts = app.choose_firmware, app.alert, app.flash_rescue, []
+
+    def no_original(device, config, step):
+        app.ORIGINAL_MISSING[(device.serial, app.phone_build(device.access.vars))] = "The server does not have it."
+        raise app.Failed("The server does not have it.")
+
+    app.flash_rescue = no_original
     app.alert = lambda win, title, body, *a, **k: alerts.append(title)
+    win_refresh, scanner.refresh = getattr(scanner, "refresh", None), lambda key: None
+    start = lambda: find(neo_page, app.Adw.ButtonRow, "Start rescue system").emit("activated")
+    start()
+    shown = texts(neo_page)
+    check("the original cannot be fetched: why, which build, and the way with the package; no rescue system",
+          {"One file is missing", "Build on the phone", "W1UIS36H.39-25-8 a587a-033ec3", "Try again",
+           "Choose firmware folder…"} <= shown and any(t.startswith("The server does not have it. ") for t in shown)
+          and "Start rescue system" not in shown and alerts == [] and not neo_page.sending)
+    find(neo_page, app.Adw.ButtonRow, "Try again").emit("activated")
+    check("trying again leads back to the start", "Start rescue system" in texts(neo_page))
+    start()
+    app.choose_firmware = lambda win, done: done(str(tmp / "nowhere"))
     find(neo_page, app.Adw.ButtonRow, "Choose firmware folder…").emit("activated")
     check("a wrong folder says so and changes nothing", alerts == ["This firmware cannot be used"]
           and "Start rescue system" not in texts(neo_page))
     app.choose_firmware = lambda win, done: done(str(fw_dir))
     find(neo_page, app.Adw.ButtonRow, "Choose firmware folder…").emit("activated")
     check("the right one leads on to the rescue system", "Start rescue system" in texts(neo_page))
-    shown = texts(app.RescuePage(moto_win, neo_phone("NEO4")))
-    check("the same on the page of the rescue system", "Build on the phone" in shown and "Start rescue system" not in shown)
-    app.choose_firmware, app.alert = real_choose, real_alert
+    # The page of the rescue system: the same, on a page of its own that opens again
+    opened = []
+    rescue_win = types.SimpleNamespace(config={"backup_dir": str(store)}, scanner=scanner, nav=nav,
+                                       push=opened.append, back_to_phone=lambda device: opened.append("back"))
+    rescue_page = app.RescuePage(rescue_win, neo_phone("NEO4"))
+    check("the page of the rescue system can start it as well", "Start rescue system" in texts(rescue_page))
+    app.alert = lambda win, title, body, responses, callback=None, *a, **k: callback("start")
+    find(rescue_page, app.Adw.ButtonRow, "Start rescue system").emit("activated")
+    check("and opens anew with what is missing", opened[0] == "back" and isinstance(opened[1], app.RescuePage)
+          and {"One file is missing", "Try again"} <= texts(opened[1]) and "Start rescue system" not in texts(opened[1]))
+    app.ORIGINAL_MISSING.clear()
+    scanner.refresh = win_refresh
+    app.choose_firmware, app.alert, app.flash_rescue = real_choose, real_alert, real_rescue
     pages.clear()
     locked_page = app.ChangePage(win, neo_phone("NEO3", unlocked="no"))
     find(locked_page, app.Adw.ButtonRow, "Continue to unlocking").emit("activated")

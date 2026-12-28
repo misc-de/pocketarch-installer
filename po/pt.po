@@ -2435,21 +2435,6 @@ msgstr ""
 "atualizações ou de um ficheiro que escolher, e só se corresponder à soma de "
 "verificação que o telemóvel espera."
 
-#: pocketarch-installer:7501
-#, python-brace-format
-msgid ""
-"This phone's bootloader cannot start a system from memory. The rescue system "
-"is therefore written to {name} until you are done, and the app writes the "
-"original back afterwards: the one it read from the running system before it "
-"restarted into the bootloader, or a file you choose, and only if it matches "
-"the checksum the phone expects."
-msgstr ""
-"O bootloader deste telemóvel não consegue iniciar um sistema a partir da "
-"memória. Por isso, o sistema de recuperação é escrito em {name} até "
-"terminar, e depois a aplicação repõe o original: o que leu do sistema em "
-"execução antes de reiniciar no bootloader, ou um ficheiro que escolher, e só "
-"se corresponder à soma de verificação que o telemóvel espera."
-
 #: pocketarch-installer:7533 pocketarch-installer:7680
 #: pocketarch-installer:9618
 msgid "The rescue system could not be started"
@@ -3053,18 +3038,6 @@ msgstr ""
 #: pocketarch-installer:8266
 msgid "Unpacked Motorola firmware"
 msgstr "Firmware da Motorola descompactado"
-
-#: pocketarch-installer:8283
-msgid ""
-"The rescue system takes the place of a small part of Android. To put that "
-"back later, the app needs it from Motorola's firmware of the build on this "
-"phone. Choose the unpacked package: the folder with flashfile.xml. Nothing "
-"of it is written now."
-msgstr ""
-"O sistema de recuperação ocupa o lugar de uma pequena parte do Android. Para "
-"a repor mais tarde, a aplicação precisa dela a partir do firmware da "
-"Motorola da compilação deste telemóvel. Escolha o pacote descompactado: a "
-"pasta com flashfile.xml. Nada dele é escrito agora."
 
 #: pocketarch-installer:8287
 msgid "Build on the phone"
@@ -5361,6 +5334,96 @@ msgstr "Todas as ferramentas funcionam."
 msgid "Back up and flash Volla and FuriLabs phones."
 msgstr ""
 "Fazer cópias de segurança e gravar sistemas em telemóveis Volla e FuriLabs."
+
+#, python-brace-format
+msgid "Downloading Motorola's original of {name}…"
+msgstr "A transferir o original da Motorola de {name}…"
+
+msgid ""
+"The bootloader does not say which build the phone has, so the app cannot "
+"tell which original belongs to it."
+msgstr ""
+"O bootloader não indica que compilação o telemóvel tem, por isso a aplicação "
+"não consegue saber que original lhe corresponde."
+
+#, python-brace-format
+msgid ""
+"The PocketArch server does not have the original {name} of this Android "
+"build yet."
+msgstr ""
+"O servidor do PocketArch ainda não tem o original de {name} para esta "
+"compilação do Android."
+
+#, python-brace-format
+msgid "The original {name} could not be downloaded: {error}"
+msgstr "Não foi possível transferir o original de {name}: {error}"
+
+#, python-brace-format
+msgid ""
+"The {name} on the PocketArch server is not the one Motorola signed for this "
+"Android build, so it is not used."
+msgstr ""
+"O {name} no servidor do PocketArch não é o que a Motorola assinou para esta "
+"compilação do Android, por isso não é usado."
+
+#, python-brace-format
+msgid ""
+"This phone's bootloader cannot start a system from memory. The rescue system "
+"is therefore written to {name} until you are done, and the app writes the "
+"original back afterwards: the one it read from the running system before it "
+"restarted into the bootloader, or Motorola's own for this build, which it "
+"downloads and checks first."
+msgstr ""
+"O bootloader deste telemóvel não consegue iniciar um sistema a partir da "
+"memória. Por isso, o sistema de recuperação é escrito em {name} até "
+"terminar, e depois a aplicação repõe o original: o que leu do sistema em "
+"execução antes de reiniciar no bootloader, ou o da Motorola para esta "
+"compilação, que antes transfere e verifica."
+
+msgid "One file is missing"
+msgstr "Falta um ficheiro"
+
+msgid ""
+"The rescue system takes its place for a while, so the app must have it "
+"first, to put it back at the end. Nothing was written to the phone."
+msgstr ""
+"O sistema de recuperação ocupa o lugar dele durante algum tempo, por isso a "
+"aplicação tem de o ter antes, para o repor no fim. Nada foi escrito no "
+"telemóvel."
+
+msgid "Or take it from Motorola's firmware"
+msgstr "Ou retirá-lo do firmware da Motorola"
+
+msgid ""
+"Get the firmware for exactly this build. If the phone is up to date, "
+"Motorola's program Software Fix for Windows downloads it."
+msgstr ""
+"Obtenha o firmware exatamente desta compilação. Se o telemóvel estiver "
+"atualizado, o programa Software Fix da Motorola para Windows transfere-o."
+
+msgid ""
+"Unpack it if it is an archive. In the folder there is a file called "
+"flashfile.xml."
+msgstr ""
+"Descompacte-o se for um arquivo. Na pasta há um ficheiro chamado "
+"flashfile.xml."
+
+msgid "Choose that folder here. The app only takes the one file from it."
+msgstr "Escolha aqui essa pasta. A aplicação só retira dela esse ficheiro."
+
+msgid ""
+"The app downloads Motorola's original first, so that it can put it back "
+"afterwards."
+msgstr ""
+"A aplicação transfere primeiro o original da Motorola, para o poder repor "
+"depois."
+
+msgid ""
+"There is no PocketArch image for this phone yet. Until there is one, the "
+"rescue system is there for backing up the phone."
+msgstr ""
+"Ainda não há uma imagem do PocketArch para este telemóvel. Até lá, o sistema "
+"de recuperação serve para fazer uma cópia de segurança do telemóvel."
 
 #~ msgid ""
 #~ "Open Settings → System → Developer options and turn on “OEM unlocking” "

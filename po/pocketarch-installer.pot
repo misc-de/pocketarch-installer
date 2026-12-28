@@ -2147,16 +2147,6 @@ msgid ""
 "file you choose, and only if it matches the checksum the phone expects."
 msgstr ""
 
-#: pocketarch-installer:7501
-#, python-brace-format
-msgid ""
-"This phone's bootloader cannot start a system from memory. The rescue system "
-"is therefore written to {name} until you are done, and the app writes the "
-"original back afterwards: the one it read from the running system before it "
-"restarted into the bootloader, or a file you choose, and only if it matches "
-"the checksum the phone expects."
-msgstr ""
-
 #: pocketarch-installer:7533 pocketarch-installer:7680
 #: pocketarch-installer:9618
 msgid "The rescue system could not be started"
@@ -2698,14 +2688,6 @@ msgstr ""
 
 #: pocketarch-installer:8266
 msgid "Unpacked Motorola firmware"
-msgstr ""
-
-#: pocketarch-installer:8283
-msgid ""
-"The rescue system takes the place of a small part of Android. To put that "
-"back later, the app needs it from Motorola's firmware of the build on this "
-"phone. Choose the unpacked package: the folder with flashfile.xml. Nothing "
-"of it is written now."
 msgstr ""
 
 #: pocketarch-installer:8287
@@ -4733,4 +4715,72 @@ msgstr ""
 
 #: pocketarch-installer:12000
 msgid "Back up and flash Volla and FuriLabs phones."
+msgstr ""
+
+#, python-brace-format
+msgid "Downloading Motorola's original of {name}…"
+msgstr ""
+
+msgid ""
+"The bootloader does not say which build the phone has, so the app cannot "
+"tell which original belongs to it."
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"The PocketArch server does not have the original {name} of this Android "
+"build yet."
+msgstr ""
+
+#, python-brace-format
+msgid "The original {name} could not be downloaded: {error}"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"The {name} on the PocketArch server is not the one Motorola signed for this "
+"Android build, so it is not used."
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"This phone's bootloader cannot start a system from memory. The rescue system "
+"is therefore written to {name} until you are done, and the app writes the "
+"original back afterwards: the one it read from the running system before it "
+"restarted into the bootloader, or Motorola's own for this build, which it "
+"downloads and checks first."
+msgstr ""
+
+msgid "One file is missing"
+msgstr ""
+
+msgid ""
+"The rescue system takes its place for a while, so the app must have it "
+"first, to put it back at the end. Nothing was written to the phone."
+msgstr ""
+
+msgid "Or take it from Motorola's firmware"
+msgstr ""
+
+msgid ""
+"Get the firmware for exactly this build. If the phone is up to date, "
+"Motorola's program Software Fix for Windows downloads it."
+msgstr ""
+
+msgid ""
+"Unpack it if it is an archive. In the folder there is a file called "
+"flashfile.xml."
+msgstr ""
+
+msgid "Choose that folder here. The app only takes the one file from it."
+msgstr ""
+
+msgid ""
+"The app downloads Motorola's original first, so that it can put it back "
+"afterwards."
+msgstr ""
+
+msgid ""
+"There is no PocketArch image for this phone yet. Until there is one, the "
+"rescue system is there for backing up the phone."
 msgstr ""

@@ -28,6 +28,7 @@ import gettext
 import glob
 import hashlib
 import hmac
+import http.client
 import io
 import json
 import locale
@@ -198,7 +199,7 @@ if zstd is None:
 APP_ID = "eu.pocketarch.Installer"
 # A proper name, not translated
 APP_NAME = "PocketArch Installer"
-VERSION = "0.61"
+VERSION = "0.62"
 HERE = os.path.dirname(os.path.realpath(__file__))
 # Data lies next to the bin folder: /usr/share for the package, ~/.local/share after install.sh,
 # /app/share in the Flatpak
@@ -439,10 +440,10 @@ PROFILES = (
     Profile("motorola-ctwo", "Motorola Edge 50 Ultra", codenames=("ctwo",), models=("edge 50 ultra",),
             rescue_partition="init_boot", unlock="motorola", memory_rescue=False, back_from_rescue=True,
             own_storage=True, image_dir="ctwo"),
-    # MediaTek MT6878 as in the Plinius, A/B, no memory card; Android says device "vienna". From its firmware, not
-    # tried on the phone yet: whether its lk knows "fastboot boot" and whether it writes init_boot itself. So
-    # nothing is asked of it that the lk of the Plinius cannot do, and the original goes back from the bootloader:
-    # it is Motorola's own image (see keep_firmware_original), so it goes back even if the rescue system never starts.
+    # MediaTek MT6878 as in the Plinius, A/B, no memory card; Android says device "vienna". Its lk writes init_boot
+    # itself, also the rescue system and the original afterwards. Not tried: whether it knows "fastboot boot", so
+    # nothing is asked of it that the lk of the Plinius cannot do. The original goes back from the bootloader: it is
+    # Motorola's own image (see firmware_original), so it goes back even if the rescue system never starts.
     Profile("motorola-vienna", "Motorola Edge 50 Neo", codenames=("vienna",), models=("edge 50 neo",),
             rescue_partition="init_boot", unlock="motorola", memory_rescue=False, own_storage=True,
             image_dir="vienna"),
@@ -596,6 +597,36 @@ def avb_hashes(data):
         if algorithm in ("sha256", "sha512") and dlen and len(digest) == dlen:
             found[name] = [size, algorithm, salt.hex(), digest.hex()]
     return found
+
+
+def avb_signed_by(data, key):
+    """Whether a vbmeta image carries a good signature (SHA256_RSA2048) by the public key whose SHA-256, in the form
+    it has inside vbmeta, is key. It covers the header and the auxiliary block: descriptors, properties and the key."""
+    if data[:4] != b"AVB0" or len(data) < 256 or struct.unpack_from(">I", data, 28)[0] != 1:
+        return False
+    auth, aux = struct.unpack_from(">QQ", data, 12)
+    if len(data) < 256 + auth + aux:
+        return False
+    sig_at, sig_len, key_at, key_len = struct.unpack_from(">QQQQ", data, 48)
+    signature, block = data[256:256 + auth][sig_at:sig_at + sig_len], data[256 + auth:256 + auth + aux]
+    public = block[key_at:key_at + key_len]
+    if len(signature) != 256 or len(public) != 520 or not hmac.compare_digest(hashlib.sha256(public).hexdigest(), key):
+        return False
+    # Key: number of bits, a value for Montgomery, the modulus, another such value; the exponent is always 65537
+    modulus, number = int.from_bytes(public[8:264], "big"), int.from_bytes(signature, "big")
+    digest = hashlib.sha256(data[:256] + block).digest()
+    padded = b"\x00\x01" + b"\xff" * 202 + b"\x00" + bytes.fromhex("3031300d060960864801650304020105000420") + digest
+    return number < modulus and hmac.compare_digest(pow(number, 65537, modulus).to_bytes(256, "big"), padded)
+
+
+def avb_motorola_build(data):
+    """(codename, build) that a Motorola vbmeta image names, the build in the form of phone_build: "36e2a-a4560" is
+    the number of the vendor's part and that of the system's. ("", "") if it names none."""
+    props, found = avb_properties(data), []
+    for part in ("vendor", "product"):
+        found.append(re.fullmatch(r"[^/]+/[^/]+/([^/:]+):\d+/([^/:\s]+)/([^/:\s]+):user/release-keys",
+                                  props.get(f"com.android.build.{part}.fingerprint", "")))
+    return (found[0][1], f"{found[0][3]}-{found[1][3]}") if all(found) else ("", "")
 
 
 def matches_hash(image, expected):
@@ -2637,6 +2668,12 @@ def motorola_unlock(device, code, step):
 FLASHFILE = "flashfile.xml"
 FLASHFILE_OEM = {"fb_mode_set", "fb_mode_clear", "config unset console", "config unset cmdl"}
 FIRMWARE_FILE_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
+# The key Motorola signs vbmeta with (SHA-256 of it as vbmeta holds it), the same on the Edge 50 Neo and the Edge 50
+# Ultra with Android 16 and 17: whatever comes from the download server for these phones counts only with it
+MOTOROLA_AVB_KEY = "c2224571c9cd5c89200a7311b1e37aa9cf751e2e19753e8d3702bca00be1d42c"
+# {(serial, build): why its original could not be fetched}, for as long as the app runs (see original_missing)
+ORIGINAL_MISSING = {}
+
 # fastboot's words when the phone dropped off USB in the middle of a step
 USB_GONE_RE = re.compile(r"No such device|no devices/emulators found|Write to device failed|Read from device failed|"
                          r"Status read failed|failed to (?:write|read)")
@@ -2760,17 +2797,81 @@ def keep_firmware_original(serial, config, firmware, written=False):
         if hashlib.md5(images[base]).hexdigest() != md5:
             raise Failed(_("{file} does not match flashfile.xml (MD5). Download the firmware again. Nothing was "
                            "written.").format(file=name))
-    expected = avb_hashes(images.get("vbmeta", b"")).get("init_boot")
-    if not expected or images.get("init_boot", b"")[:8] != b"ANDROID!" or \
-            not matches_hash(images["init_boot"], expected):
+    if not original_confirmed(images):
         raise Failed(_("This firmware holds no {name} that its own checksums confirm.").format(name="init_boot"))
-    build = firmware_build(firmware)
-    keep_candidate(serial, "init_boot", "firmware-" + build, images["init_boot"])
-    config.setdefault("firmware_original", {})[serial] = {"build": build, "init_boot": expected}
+    keep_original_of_build(serial, config, firmware_build(firmware), images)
     if written:
         config.get("init_boot_seen", {}).pop(serial, None)
         config.get("phone_system", {}).pop(serial, None)
     save_config(config)
+
+
+def original_confirmed(images):
+    """Whether images["init_boot"] is the one images["vbmeta"] describes."""
+    return images.get("init_boot", b"")[:8] == b"ANDROID!" and matches_hash(
+        images["init_boot"], avb_hashes(images.get("vbmeta", b"")).get("init_boot"))
+
+
+def keep_original_of_build(serial, config, build, images):
+    """Keep images (see original_confirmed) as the original of this phone while it has build."""
+    keep_candidate(serial, "init_boot", "firmware-" + build, images["init_boot"])
+    config.setdefault("firmware_original", {})[serial] = {
+        "build": build, "init_boot": avb_hashes(images["vbmeta"])["init_boot"]}
+
+
+def firmware_original_url(device):
+    """The folder on the download server with init_boot.img and vbmeta.img of the build on the phone in fastboot, or
+    "" (tools/firmware-original.py lays them out)."""
+    build = phone_build(device.access.vars).replace(" ", "_")
+    if not build or not device.profile or not device.profile.image_dir:
+        return ""
+    return f"{IMAGE_SERVER}{device.profile.image_dir}/firmware/{urllib.parse.quote(build, safe='')}/"
+
+
+def fetch_firmware_original(device, config, step):
+    """The original init_boot of the build on the phone in fastboot from the download server, so that nobody has to
+    get the whole package from Motorola. The server is not trusted with it: vbmeta must be signed by Motorola and
+    name exactly this phone and build, and init_boot must be the one it describes. If that fails, the reason is kept
+    for the page that asks for the package instead (see original_missing)."""
+    name, vars = "init_boot", device.access.vars
+    build, url = phone_build(vars), firmware_original_url(device)
+    key, images = (device.serial, build), {}
+    ORIGINAL_MISSING.pop(key, None)
+    try:
+        if not url:
+            raise Failed(_("The bootloader does not say which build the phone has, so the app cannot tell which "
+                           "original belongs to it."))
+        step(_("Downloading Motorola's original of {name}…").format(name=name))
+        try:
+            for part, limit in (("vbmeta", 1 << 20), (name, 64 << 20)):
+                with urllib.request.urlopen(url + part + ".img", timeout=60) as r:
+                    images[part] = r.read(limit)
+        except urllib.error.HTTPError as err:
+            if err.code == 404:
+                raise Failed(_("The PocketArch server does not have the original {name} of this Android build "
+                               "yet.").format(name=name)) from None
+            raise Failed(_("The original {name} could not be downloaded: {error}").format(
+                name=name, error=err)) from None
+        except (OSError, http.client.HTTPException) as err:
+            raise Failed(_("The original {name} could not be downloaded: {error}").format(
+                name=name, error=getattr(err, "reason", None) or err)) from None
+        if not avb_signed_by(images["vbmeta"], MOTOROLA_AVB_KEY) or not original_confirmed(images) or \
+                avb_motorola_build(images["vbmeta"]) != (vars.get("product", ""), build.split(" ")[1]):
+            raise Failed(_("The {name} on the PocketArch server is not the one Motorola signed for this Android build, "
+                           "so it is not used.").format(name=name))
+    except Failed as err:
+        ORIGINAL_MISSING[key] = str(err)
+        raise
+    keep_original_of_build(device.serial, config, build, images)
+    save_config(config)
+
+
+def original_missing(device, config):
+    """Why fetch_firmware_original failed for the phone in fastboot with the build it has, or "" (also once the
+    original is here some other way)."""
+    if not needs_firmware_original(device, config):
+        return ""
+    return ORIGINAL_MISSING.get((device.serial, phone_build(device.access.vars)), "")
 
 
 def take_firmware_original(device, config, folder):
@@ -2802,8 +2903,8 @@ def firmware_original(device, config):
 
 
 def needs_firmware_original(device, config):
-    """Whether the rescue system must wait for Motorola's package of the build on the phone, because the app has no
-    other way to its original init_boot."""
+    """Whether the rescue system must wait for Motorola's init_boot of the build on the phone, because the app has no
+    other way to the original (fetch_firmware_original, or the package: firmware_original_group)."""
     if not is_motorola(device) or device.mode != "fastboot" or pending_rescue(config, device.serial):
         return False
     known = (config.get("init_boot_seen", {}).get(device.serial) or config.get("phone_system", {}).get(device.serial)
@@ -3177,6 +3278,8 @@ def flash_rescue(device, config, step):
     access.load()
     if access.vars.get("unlocked") != "yes":
         raise Failed(_("The bootloader is locked."))
+    if needs_firmware_original(device, config):
+        fetch_firmware_original(device, config, step)
     device.info["slot"] = access.vars.get("current-slot", "")
     partition = rescue_partition(device)
     access.ask_sizes([partition])
@@ -7592,8 +7695,9 @@ class RescuePage(Adw.NavigationPage):
             self.add_original_group(pending)
             if d.rescue:
                 return
-        if d.mode == "fastboot" and d.can_write and needs_firmware_original(d, self.win.config):
-            self.prefs.add(firmware_original_group(self.win, d, lambda: self.win.back_to_phone(d)))
+        if d.mode == "fastboot" and d.can_write and original_missing(d, self.win.config):
+            for group in firmware_original_group(self.win, d, self.open_again):
+                self.prefs.add(group)
             return
         if d.mode == "fastboot" and rescue_partition(d):
             self.add_flash_rescue_group(rescue_partition(d), again=bool(pending))
@@ -7638,6 +7742,11 @@ class RescuePage(Adw.NavigationPage):
             group.add(button)
         self.prefs.add(group)
 
+    def open_again(self):
+        """This page anew, as the phone is now."""
+        self.win.back_to_phone(self.device)
+        self.win.push(RescuePage(self.win, self.device))
+
     def add_flash_rescue_group(self, partition, again=False):
         """Start the rescue system on a phone without "fastboot boot": write it to partition (see flash_rescue).
         again: it is still there from last time (see add_original_group above it)."""
@@ -7654,8 +7763,8 @@ class RescuePage(Adw.NavigationPage):
             group = Adw.PreferencesGroup(title=_("Rescue system"), description=_(
                 "This phone's bootloader cannot start a system from memory. The rescue system is therefore written "
                 "to {name} until you are done, and the app writes the original back afterwards: the one it read "
-                "from the running system before it restarted into the bootloader, or a file you choose, and only "
-                "if it matches the checksum the phone expects.").format(name=partition))
+                "from the running system before it restarted into the bootloader, or Motorola's own for this build, "
+                "which it downloads and checks first.").format(name=partition))
         self.flash_status = row("")
         self.flash_status.add_prefix(Adw.Spinner())
         self.flash_status.set_visible(False)
@@ -7682,6 +7791,9 @@ class RescuePage(Adw.NavigationPage):
             def done(_result, error):
                 scanner.busy.discard(d.key)
                 self.flash_status.set_visible(False)
+                if error and original_missing(d, self.win.config):
+                    self.open_again()
+                    return False
                 if error:
                     self.rescue_button.set_sensitive(True)
                     alert(self.win, _("The rescue system could not be started"), error, [("close", _("Close"))])
@@ -8430,17 +8542,30 @@ def choose_firmware(win, done):
 
 
 def firmware_original_group(win, device, done):
-    """Asks for Motorola's package of the build on the phone, whose init_boot is the way back (see
-    needs_firmware_original); done() once it is kept. Nothing of it is written."""
+    """The original init_boot could not be fetched (original_missing): why, and how to give the app Motorola's package
+    of the build on the phone instead, or to try again; done() after either. Nothing of the package is written."""
     build = phone_build(device.access.vars)
-    group = Adw.PreferencesGroup(title=_("Motorola firmware"), description=_(
-        "The rescue system takes the place of a small part of Android. To put that back later, the app needs it from "
-        "Motorola's firmware of the build on this phone. Choose the unpacked package: the folder with flashfile.xml. "
-        "Nothing of it is written now."))
+    group = Adw.PreferencesGroup(title=_("One file is missing"), description=" ".join((
+        original_missing(device, win.config),
+        _("The rescue system takes its place for a while, so the app must have it first, to put it back at the end. "
+          "Nothing was written to the phone."))))
     if build:
-        group.add(info_row(_("Build on the phone"), build))
-    button = button_row(_("Choose firmware folder…"), "folder-open-symbolic", lambda: choose_firmware(win, take),
-                        suggested=True)
+        build_row = info_row(_("Build on the phone"), build)
+        build_row.add_suffix(copy_button(lambda: build))
+        group.add(build_row)
+
+    def again():
+        ORIGINAL_MISSING.pop((device.serial, build), None)
+        done()
+
+    group.add(button_row(_("Try again"), "view-refresh-symbolic", again, suggested=True))
+    by_hand = steps_group(_("Or take it from Motorola's firmware"), None, (
+        _("Get the firmware for exactly this build. If the phone is up to date, Motorola's program Software Fix for "
+          "Windows downloads it."),
+        _("Unpack it if it is an archive. In the folder there is a file called flashfile.xml."),
+        _("Choose that folder here. The app only takes the one file from it."),
+    ))
+    button = button_row(_("Choose firmware folder…"), "folder-open-symbolic", lambda: choose_firmware(win, take))
 
     def take(path):
         button.set_sensitive(False)
@@ -8454,8 +8579,8 @@ def firmware_original_group(win, device, done):
             done()
         return False
 
-    group.add(button)
-    return group
+    by_hand.add(button)
+    return group, by_hand
 
 
 def copy_button(get_text):
@@ -9626,6 +9751,8 @@ class ChangePage(FollowingPage):
     def __init__(self, win, device):
         super().__init__(win, device, _("Change systems"))
         self.starting = False
+        # The rescue system is being written: news about the image must not draw the page anew
+        self.sending = False
         self.status = None
         self.download_bar = self.download_row = None
         # The language of the system to install, the app's own to start with (see default_language)
@@ -9635,7 +9762,8 @@ class ChangePage(FollowingPage):
     # The image of a phone other than the Plinius (see add_simple_install)
 
     def image_changed(self):
-        self.render()
+        if not self.sending:
+            self.render()
 
     def image_progress(self):
         source = self.win.image_source(self.device.profile)
@@ -9732,8 +9860,9 @@ class ChangePage(FollowingPage):
             prefs.add(Adw.PreferencesGroup(title=_("The bootloader is locked"), description=_(
                 "Go back one page: it explains how to unlock it.")))
             return
-        if needs_firmware_original(d, self.win.config):
-            prefs.add(firmware_original_group(self.win, d, self.render))
+        if original_missing(d, self.win.config):
+            for group in firmware_original_group(self.win, d, self.render):
+                prefs.add(group)
             return
         partition = rescue_partition(d)
         if not partition and not memory_rescue(d):
@@ -9741,6 +9870,14 @@ class ChangePage(FollowingPage):
             return
         if partition and is_plinius(d) is False:
             text = _("The rescue system stays in {name} until you are done.").format(name=partition)
+            if needs_firmware_original(d, self.win.config):
+                text += " " + _("The app downloads Motorola's original first, so that it can put it back afterwards.")
+            source = self.win.image_source(d.profile)
+            if source:
+                source.listeners[self] = self
+            if source and not (source.looking or source.offer or source.offer_error or source.path):
+                text += "\n\n" + _("There is no PocketArch image for this phone yet. Until there is one, the rescue "
+                                    "system is there for backing up the phone.")
         elif partition:
             text = _("This phone's bootloader cannot start a system from memory. The rescue system is therefore "
                      "written to {name} until you are done, and the app writes the original back afterwards. It "
@@ -9768,11 +9905,16 @@ class ChangePage(FollowingPage):
         d, scanner = self.device, self.win.scanner
         self.start_button.set_sensitive(False)
         self.status.set_visible(True)
+        self.sending = True
         step = lambda text: GLib.idle_add(self.status.set_title, text)
         scanner.busy.add(d.key)
 
         def done(_result, error):
+            self.sending = False
             scanner.busy.discard(d.key)
+            if error and original_missing(d, self.win.config):
+                self.render()
+                return False
             if error:
                 self.status.set_visible(False)
                 self.start_button.set_sensitive(True)

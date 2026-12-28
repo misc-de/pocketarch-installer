@@ -28,6 +28,11 @@
   <url type="homepage">https://github.com/misc-de/pocketarch-installer</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.62" date="2026-12-28">
+      <description>
+        <p>A Motorola without root no longer needs its whole firmware from Motorola before the rescue system can start: the app downloads the one file it needs for the Android build on the phone, and takes it only if Motorola signed it for exactly this phone and build. If the server does not have it yet, the page says so and explains how to take it from the firmware. For a phone without a PocketArch image, the app says that before the rescue system starts.</p>
+      </description>
+    </release>
     <release version="0.61" date="2026-12-28">
       <description>
         <p>Unlocking a Motorola: adding the phone to the Motorola account is not always needed. If it does not work, the steps now lead straight to the unlock page. The two steps in Android that have to come first stand out, and when “OEM unlocking” is still off, the app says so at once, marks them and offers the restart. A bootloader that answers the unlock code only with a warning at first gets it a second time by itself, and the app shows what the bootloader answers.</p>

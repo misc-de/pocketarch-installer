@@ -2424,22 +2424,6 @@ msgstr ""
 "origineel van de updateserver of uit een bestand dat je kiest, en alleen als "
 "het overeenkomt met de controlesom die de telefoon verwacht."
 
-#: pocketarch-installer:7501
-#, python-brace-format
-msgid ""
-"This phone's bootloader cannot start a system from memory. The rescue system "
-"is therefore written to {name} until you are done, and the app writes the "
-"original back afterwards: the one it read from the running system before it "
-"restarted into the bootloader, or a file you choose, and only if it matches "
-"the checksum the phone expects."
-msgstr ""
-"De bootloader van deze telefoon kan geen systeem vanuit het geheugen "
-"starten. Het reddingssysteem wordt daarom naar {name} geschreven tot je "
-"klaar bent; daarna schrijft de app het origineel terug: het origineel dat ze "
-"vóór de herstart naar de bootloader uit het draaiende systeem las, of een "
-"bestand dat je kiest, en alleen als het overeenkomt met de controlesom die "
-"de telefoon verwacht."
-
 #: pocketarch-installer:7533 pocketarch-installer:7680
 #: pocketarch-installer:9618
 msgid "The rescue system could not be started"
@@ -3043,18 +3027,6 @@ msgstr ""
 #: pocketarch-installer:8266
 msgid "Unpacked Motorola firmware"
 msgstr "Uitgepakte Motorola-firmware"
-
-#: pocketarch-installer:8283
-msgid ""
-"The rescue system takes the place of a small part of Android. To put that "
-"back later, the app needs it from Motorola's firmware of the build on this "
-"phone. Choose the unpacked package: the folder with flashfile.xml. Nothing "
-"of it is written now."
-msgstr ""
-"Het reddingssysteem neemt de plaats in van een klein deel van Android. Om "
-"dat later terug te zetten heeft de app het nodig uit de Motorola-firmware "
-"van de build op deze telefoon. Kies het uitgepakte pakket: de map met "
-"flashfile.xml. Er wordt nu niets van geschreven."
 
 #: pocketarch-installer:8287
 msgid "Build on the phone"
@@ -5340,6 +5312,96 @@ msgstr "Alle hulpmiddelen werken."
 #: pocketarch-installer:12000
 msgid "Back up and flash Volla and FuriLabs phones."
 msgstr "Volla- en FuriLabs-telefoons back-uppen en flashen."
+
+#, python-brace-format
+msgid "Downloading Motorola's original of {name}…"
+msgstr "Motorola’s origineel van {name} wordt gedownload…"
+
+msgid ""
+"The bootloader does not say which build the phone has, so the app cannot "
+"tell which original belongs to it."
+msgstr ""
+"De bootloader zegt niet welke build de telefoon heeft, dus de app kan niet "
+"bepalen welk origineel erbij hoort."
+
+#, python-brace-format
+msgid ""
+"The PocketArch server does not have the original {name} of this Android "
+"build yet."
+msgstr ""
+"De PocketArch-server heeft het origineel van {name} voor deze Android-build "
+"nog niet."
+
+#, python-brace-format
+msgid "The original {name} could not be downloaded: {error}"
+msgstr "Het origineel van {name} kon niet worden gedownload: {error}"
+
+#, python-brace-format
+msgid ""
+"The {name} on the PocketArch server is not the one Motorola signed for this "
+"Android build, so it is not used."
+msgstr ""
+"{name} op de PocketArch-server is niet het bestand dat Motorola voor deze "
+"Android-build heeft ondertekend en wordt daarom niet gebruikt."
+
+#, python-brace-format
+msgid ""
+"This phone's bootloader cannot start a system from memory. The rescue system "
+"is therefore written to {name} until you are done, and the app writes the "
+"original back afterwards: the one it read from the running system before it "
+"restarted into the bootloader, or Motorola's own for this build, which it "
+"downloads and checks first."
+msgstr ""
+"De bootloader van deze telefoon kan geen systeem vanuit het geheugen "
+"starten. Het reddingssysteem wordt daarom naar {name} geschreven tot je "
+"klaar bent; daarna schrijft de app het origineel terug: het origineel dat ze "
+"vóór de herstart naar de bootloader uit het draaiende systeem las, of dat "
+"van Motorola voor deze build, dat ze eerst downloadt en controleert."
+
+msgid "One file is missing"
+msgstr "Er ontbreekt een bestand"
+
+msgid ""
+"The rescue system takes its place for a while, so the app must have it "
+"first, to put it back at the end. Nothing was written to the phone."
+msgstr ""
+"Het reddingssysteem neemt een tijdje de plaats ervan in, dus de app moet het "
+"eerst hebben om het aan het eind terug te zetten. Er is niets naar de "
+"telefoon geschreven."
+
+msgid "Or take it from Motorola's firmware"
+msgstr "Of haal het uit de Motorola-firmware"
+
+msgid ""
+"Get the firmware for exactly this build. If the phone is up to date, "
+"Motorola's program Software Fix for Windows downloads it."
+msgstr ""
+"Zorg voor de firmware van precies deze build. Is de telefoon bijgewerkt, dan "
+"downloadt Motorola’s programma Software Fix voor Windows die."
+
+msgid ""
+"Unpack it if it is an archive. In the folder there is a file called "
+"flashfile.xml."
+msgstr ""
+"Pak die uit als het een archief is. In de map staat een bestand met de naam "
+"flashfile.xml."
+
+msgid "Choose that folder here. The app only takes the one file from it."
+msgstr "Kies die map hier. De app neemt er alleen dat ene bestand uit."
+
+msgid ""
+"The app downloads Motorola's original first, so that it can put it back "
+"afterwards."
+msgstr ""
+"De app downloadt eerst Motorola’s origineel, zodat ze het daarna kan "
+"terugzetten."
+
+msgid ""
+"There is no PocketArch image for this phone yet. Until there is one, the "
+"rescue system is there for backing up the phone."
+msgstr ""
+"Er is nog geen PocketArch-image voor deze telefoon. Tot die tijd is het "
+"reddingssysteem er om een back-up van de telefoon te maken."
 
 #~ msgid ""
 #~ "Open Settings → System → Developer options and turn on “OEM unlocking” "
