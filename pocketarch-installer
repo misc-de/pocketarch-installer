@@ -198,7 +198,7 @@ if zstd is None:
 APP_ID = "eu.pocketarch.Installer"
 # A proper name, not translated
 APP_NAME = "PocketArch Installer"
-VERSION = "0.60"
+VERSION = "0.61"
 HERE = os.path.dirname(os.path.realpath(__file__))
 # Data lies next to the bin folder: /usr/share for the package, ~/.local/share after install.sh,
 # /app/share in the Flatpak
@@ -2536,9 +2536,14 @@ def usb_watched(disconnects):
 # takes. The phone asks once more on its screen and erases itself.
 
 MOTOROLA_PORTAL = "https://en-us.support.motorola.com/app/standalone/bootloader/unlock-your-device-a"
-# The phones of the account; Motorola wants the phone there before it unlocks it
+# The phones of the account; Motorola may ask for the phone there before it unlocks it, but not always
 MOTOROLA_ACCOUNT = "https://en-us.support.motorola.com/app/mcp/my_devices"
 UNLOCK_CODE_RE = re.compile(r"[A-Za-z0-9]{16,32}")
+# "Check 'Allow OEM Unlock' in Android Settings > Developer Options": an Edge 50 Neo says so to the code, with
+# OKAY, while OEM unlocking is off; nothing it can be asked before tells
+OEM_OFF_RE = re.compile(r"allow oem unlock|oem unlocking", re.I)
+# Some of its bootloaders answer the first time only with a warning and want the same command once more
+UNLOCK_AGAIN_RE = re.compile(r"\bre-?run\b|\brepeat\b|\bagain\b|\berases?\b.*\bdata\b", re.I)
 
 
 def parse_unlock_data(output):
@@ -2575,6 +2580,22 @@ def clean_unlock_code(text):
     return code if UNLOCK_CODE_RE.fullmatch(code) else ""
 
 
+def bootloader_answer(output, code):
+    """What the bootloader itself said to "fastboot oem unlock", in one line and without the code."""
+    lines = (line.removeprefix("(bootloader)").strip() for line in output.splitlines())
+    return " ".join(line for line in lines if line and not re.match(r"OKAY|FAILED \(remote: ''\)|Finished\.|\.\.\.$", line)
+                    ).replace(code, "…")
+
+
+class OemUnlockingOff(Exception):
+    """The bootloader refused the code because OEM unlocking is off in Android."""
+
+    def __str__(self):
+        return _("“OEM unlocking” is still off in Android, so the bootloader refused the code. Nothing was erased. "
+                 "Restart the phone, do steps 1 and 2 there, then start the bootloader again and enter the code "
+                 "once more. Keep the mail with it until then.")
+
+
 def motorola_unlock(device, code, step):
     """Unlock with the code from Motorola. The phone asks on its screen and erases its data itself, so no
     "fastboot -w" follows. step(text) reports progress (from this thread)."""
@@ -2584,15 +2605,24 @@ def motorola_unlock(device, code, step):
         raise Failed(_("This is not a code from Motorola. Copy it from the mail as it is."))
     step(_("Confirm on the phone: select “UNLOCK THE BOOTLOADER” with the volume keys and confirm with Power."))
     rc, output = access.oem("unlock", code, timeout=300)
-    if rc != 0:
-        raise Failed(_("The bootloader did not take the code: {error}").format(error=output.strip() or rc))
-    step(_("Waiting for the bootloader…"))
+    if OEM_OFF_RE.search(output):
+        raise OemUnlockingOff
+    if UNLOCK_AGAIN_RE.search(output):
+        # The user has agreed to the erasing already. Right away, with no other command in between
+        rc, output = access.oem("unlock", code, timeout=300)
+        if OEM_OFF_RE.search(output):
+            raise OemUnlockingOff
+    answer = bootloader_answer(output, code)
+    if rc != 0 and not access.unlocked():
+        raise Failed(_("The bootloader did not take the code: {error}").format(error=answer or rc))
+    said = _("The bootloader answered: {answer}").format(answer=answer) if answer else ""
+    step(" ".join(filter(None, (_("Waiting for the bootloader…"), said))))
     deadline = time.monotonic() + 180
     while not access.unlocked():
         if time.monotonic() > deadline:
             raise Failed(_("The phone does not report itself as unlocked. If the question on the phone was "
                            "declined, start again. Otherwise restart the phone into the bootloader and check "
-                           "it here again."))
+                           "it here again.") + (f"\n\n{said}" if said else ""))
         time.sleep(3)
 
 
@@ -6847,10 +6877,18 @@ def steps_group(title, description, steps):
     """PreferencesGroup with numbered steps; a step is a text or (text, suffix widget) or (text, suffix widget or
     None, [widgets below the text]), so that what a step needs is part of it."""
     group = Adw.PreferencesGroup(title=title, description=description)
+    for r in step_rows(steps):
+        group.add(r)
+    return group
+
+
+def step_rows(steps):
+    """The rows of steps_group."""
+    rows = []
     for n, step in enumerate(steps, 1):
         text, suffix, below = (*step, [])[:3] if isinstance(step, tuple) else (step, None, [])
-        group.add(step_row(n, text, suffix, below) if below else plain_step_row(n, text, suffix))
-    return group
+        rows.append(step_row(n, text, suffix, below) if below else plain_step_row(n, text, suffix))
+    return rows
 
 
 def step_number(n, **more):
@@ -7393,8 +7431,22 @@ class RescuePage(Adw.NavigationPage):
         group = steps_group(_("Unlock the bootloader"), _(
             "The rescue system and restoring need an unlocked bootloader. Motorola gives out the code for it on "
             "its website. Unlocking erases all personal data on the phone: apps, photos, messages and accounts. "
-            "Copy anything you still need off the phone first."), motorola_unlock_steps(
-                self.device.access.vars.get("imei", ""), [account], [site, data_line], [self.unlock_code, self.unlock_button]))
+            "Copy anything you still need off the phone first."), ())
+        restart = Gtk.Button(label=_("Restart"), valign=Gtk.Align.CENTER)
+        restart.connect("clicked", lambda _b: self.restart(""))
+        self.oem_hint = row(_("Do steps 1 and 2 first, even if the phone is in its bootloader already"), _(
+            "While “OEM unlocking” is off, the bootloader refuses the code from Motorola. The app cannot see from here "
+            "whether it is on. If you are not sure, restart the phone and look."))
+        self.oem_hint.add_prefix(Gtk.Image(icon_name="dialog-warning-symbolic"))
+        self.oem_hint.add_suffix(restart)
+        group.add(self.oem_hint)
+        steps = step_rows(motorola_unlock_steps(self.device.access.vars.get("imei", ""), [account], [site, data_line],
+                                                [self.unlock_code, self.unlock_button]))
+        for r in steps:
+            group.add(r)
+        self.oem_rows = (self.oem_hint, *steps[:2])
+        for r in self.oem_rows:
+            r.add_css_class("step-first")
         self.unlock_status = row("", visible=False)
         self.unlock_status.add_prefix(Adw.Spinner())
         group.add(self.unlock_status)
@@ -7427,7 +7479,10 @@ class RescuePage(Adw.NavigationPage):
                 self.unlock_status.set_visible(False)
                 if error:
                     self.unlock_button.set_sensitive(True)
-                    alert(self.win, _("Unlocking did not finish"), error, [("close", _("Close"))])
+                    if error == str(OemUnlockingOff()):
+                        self.show_oem_off(error)
+                    else:
+                        alert(self.win, _("Unlocking did not finish"), error, [("close", _("Close"))])
                     return False
                 self.win.back_to_phone(d)
                 alert(self.win, _("Bootloader unlocked"), _(
@@ -7444,6 +7499,18 @@ class RescuePage(Adw.NavigationPage):
             "with Power."),
               [("cancel", _("Cancel")), ("unlock", _("Unlock and erase"))], response,
               Adw.ResponseAppearance.DESTRUCTIVE)
+
+    def show_oem_off(self, error):
+        """The bootloader refused the code: the steps in Android that are missing, in red and in view."""
+        self.banner.set_title(_("OEM unlocking is still off"))
+        self.banner.set_revealed(True)
+        for r in self.oem_rows:
+            r.remove_css_class("step-first")
+            r.add_css_class("step-missing")
+        self.prefs.scroll_to_top()
+        alert(self.win, _("OEM unlocking is still off"), error,
+              [("close", _("Close")), ("restart", _("Restart phone"))],
+              lambda rid: self.restart("") if rid == "restart" else None, Adw.ResponseAppearance.SUGGESTED)
 
     def add_firmware_group(self):
         """A Motorola in its bootloader: write a firmware package from Motorola (see run_firmware)."""
@@ -8412,10 +8479,10 @@ def motorola_unlock_steps(imei="", account=(), data=(), code=()):
     first one as its bootloader says it, to copy for the account; shown only, never kept. account, data, code: the
     widgets of the steps with the account, the unlock data and the code (see steps_group)."""
     text, copy = _("Sign in to your Motorola account, or create one, and add the phone there with its IMEI "
-                   "(Settings → About phone)."), None
+                   "(Settings → About phone). If that does not work, go straight to the unlock page."), None
     if re.fullmatch(r"[0-9]{14,16}", imei):
         text, copy = _("Sign in to your Motorola account, or create one, and add the phone there with its "
-                       "IMEI: {imei}").format(imei=imei), copy_button(lambda: imei)
+                       "IMEI: {imei}. If that does not work, go straight to the unlock page.").format(imei=imei), copy_button(lambda: imei)
     return (
         _("In Android, open Settings → About phone and tap “Build number” seven times until the developer "
           "options are turned on."),
@@ -8423,9 +8490,9 @@ def motorola_unlock_steps(imei="", account=(), data=(), code=()):
           "“OEM unlocking”."),
         _("Start the bootloader: turn the phone off, then hold Volume down and Power until it appears."),
         (text, copy, list(account)),
-        (_("Once the phone is in your account, open Motorola's unlock page. Paste the unlock data into the field "
-           "under “Make sure your device is unlockable”, click “Can my device be unlocked?”, agree and request the "
-           "unlock key. If the button does nothing, open the page in Google Chrome or Chromium."), None, list(data)),
+        (_("Open Motorola's unlock page. Paste the unlock data into the field under “Make sure your device is "
+           "unlockable”, click “Can my device be unlocked?”, agree and request the unlock key. If the button does "
+           "nothing, open the page in Google Chrome or Chromium."), None, list(data)),
         (_("Motorola sends the code by mail. Enter it below and click “Unlock bootloader”."), None, list(code)),
     )
 
@@ -10537,6 +10604,8 @@ STEP_CSS = """
 .step-line.done { background: @success_bg_color; }
 .step-name { font-size: smaller; color: alpha(currentColor, 0.55); }
 .step-name.current { color: inherit; font-weight: bold; }
+.step-first { background: alpha(@warning_bg_color, 0.2); }
+.step-missing { background: alpha(@error_bg_color, 0.25); }
 """
 
 # The steps of the guided installation: the start page is the first one. The download runs while the

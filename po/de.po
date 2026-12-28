@@ -505,6 +505,39 @@ msgstr ""
 msgid "The bootloader did not take the code: {error}"
 msgstr "Der Bootloader hat den Code nicht angenommen: {error}"
 
+#: pocketarch-installer:2595
+#, python-brace-format
+msgid "The bootloader answered: {answer}"
+msgstr "Der Bootloader hat geantwortet: {answer}"
+
+#: pocketarch-installer:7450
+msgid ""
+"“OEM unlocking” is still off in Android, so the bootloader refused the code. "
+"Nothing was erased. Restart the phone, do steps 1 and 2 there, then start "
+"the bootloader again and enter the code once more. Keep the mail with it "
+"until then."
+msgstr ""
+"Die „OEM-Entsperrung“ ist in Android noch aus, deshalb hat der Bootloader "
+"den Code abgelehnt. Gelöscht wurde nichts. Starte das Telefon neu, erledige "
+"dort die Schritte 1 und 2, starte dann wieder den Bootloader und gib den "
+"Code noch einmal ein. Bewahre die Mail mit dem Code bis dahin auf."
+
+#: pocketarch-installer:7450
+msgid "Do steps 1 and 2 first, even if the phone is in its bootloader already"
+msgstr ""
+"Erledige zuerst die Schritte 1 und 2, auch wenn das Telefon schon im "
+"Bootloader ist"
+
+#: pocketarch-installer:7450
+msgid ""
+"While “OEM unlocking” is off, the bootloader refuses the code from Motorola. "
+"The app cannot see from here whether it is on. If you are not sure, restart "
+"the phone and look."
+msgstr ""
+"Solange die „OEM-Entsperrung“ aus ist, lehnt der Bootloader den Code von "
+"Motorola ab. Ob sie an ist, kann die App von hier aus nicht sehen. Wenn du "
+"nicht sicher bist, starte das Telefon neu und sieh nach."
+
 #: pocketarch-installer:2636
 #, python-brace-format
 msgid "This folder holds no Motorola firmware ({file}): {error}"
@@ -3057,19 +3090,22 @@ msgstr "Kopieren"
 #: pocketarch-installer:8320
 msgid ""
 "Sign in to your Motorola account, or create one, and add the phone there "
-"with its IMEI (Settings → About phone)."
+"with its IMEI (Settings → About phone). If that does not work, go straight "
+"to the unlock page."
 msgstr ""
 "Melde dich in deinem Motorola-Konto an oder erstelle eins und füge dort das "
-"Telefon hinzu, mit seiner IMEI (Einstellungen → Über das Telefon)."
+"Telefon hinzu, mit seiner IMEI (Einstellungen → Über das Telefon). Klappt "
+"das nicht, geh direkt zur Entsperrseite."
 
 #: pocketarch-installer:8323
 #, python-brace-format
 msgid ""
 "Sign in to your Motorola account, or create one, and add the phone there "
-"with its IMEI: {imei}"
+"with its IMEI: {imei}. If that does not work, go straight to the unlock page."
 msgstr ""
 "Melde dich in deinem Motorola-Konto an oder erstelle eins und füge dort das "
-"Telefon hinzu, mit seiner IMEI: {imei}"
+"Telefon hinzu, mit seiner IMEI: {imei}. Klappt das nicht, geh direkt zur "
+"Entsperrseite."
 
 #: pocketarch-installer:8326
 msgid ""
@@ -3097,16 +3133,15 @@ msgstr ""
 
 #: pocketarch-installer:8332
 msgid ""
-"Once the phone is in your account, open Motorola's unlock page. Paste the "
-"unlock data into the field under “Make sure your device is unlockable”, "
-"click “Can my device be unlocked?”, agree and request the unlock key. If the "
-"button does nothing, open the page in Google Chrome or Chromium."
+"Open Motorola's unlock page. Paste the unlock data into the field under "
+"“Make sure your device is unlockable”, click “Can my device be unlocked?”, "
+"agree and request the unlock key. If the button does nothing, open the page "
+"in Google Chrome or Chromium."
 msgstr ""
-"Sobald das Telefon in deinem Konto steht, öffne Motorolas Entsperrseite. "
-"Füge die Entsperrdaten in das Feld unter „Make sure your device is "
-"unlockable“ ein, klicke auf „Can my device be unlocked?“, stimme zu und "
-"fordere den Entsperrschlüssel an. Tut der Knopf nichts, öffne die Seite in "
-"Google Chrome oder Chromium."
+"Öffne Motorolas Entsperrseite. Füge die Entsperrdaten in das Feld unter "
+"„Make sure your device is unlockable“ ein, klicke auf „Can my device be "
+"unlocked?“, stimme zu und fordere den Entsperrschlüssel an. Tut der Knopf "
+"nichts, öffne die Seite in Google Chrome oder Chromium."
 
 #: pocketarch-installer:8335
 msgid ""

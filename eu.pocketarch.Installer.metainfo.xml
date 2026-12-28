@@ -28,6 +28,11 @@
   <url type="homepage">https://github.com/misc-de/pocketarch-installer</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.61" date="2026-12-28">
+      <description>
+        <p>Unlocking a Motorola: adding the phone to the Motorola account is not always needed. If it does not work, the steps now lead straight to the unlock page. The two steps in Android that have to come first stand out, and when “OEM unlocking” is still off, the app says so at once, marks them and offers the restart. A bootloader that answers the unlock code only with a warning at first gets it a second time by itself, and the app shows what the bootloader answers.</p>
+      </description>
+    </release>
     <release version="0.60" date="2026-12-28">
       <description>
         <p>Unlocking a Motorola leads to the Motorola account first, where the phone is added with its IMEI, and only then to Motorola's unlock page. Each has a button of its own, and the unlock data stand in the step that needs them.</p>

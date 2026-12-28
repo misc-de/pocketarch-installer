@@ -212,10 +212,13 @@ and bootloader". What its pages do, as the phone behaved:
 
 - **Unlocking:** its bootloader takes a code from Motorola. The page reads the unlock data from the
   bootloader (`fastboot oem get_unlock_data`, the lines joined) to copy, leads first to the Motorola account,
-  where the phone has to be added with its IMEI, then to Motorola's unlock page (its button may do nothing
-  outside Google Chrome or Chromium), and takes the code from Motorola's mail for
-  `fastboot oem unlock`. The phone asks once more and erases itself. Its bootloader knows no `unlocked`
-  variable; the app reads `securestate` (`flashing_unlocked`, `oem_locked`).
+  where the phone can be added with its IMEI (Motorola does not always ask for it), then to Motorola's
+  unlock page (its button may do nothing outside Google Chrome or Chromium), and takes the code from
+  Motorola's mail for `fastboot oem unlock`. The phone asks once more and erases itself. The page marks
+  the two steps in Android that come first: with “OEM unlocking” off the bootloader refuses the code (an Edge 50
+  Neo: `Check 'Allow OEM Unlock' in Android Settings > Developer Options`), and then the app says so at once.
+  A bootloader that only warns at first gets the code a second time. The Ultra's bootloader knows no `unlocked` variable; the
+  app reads `securestate` (`flashing_unlocked`, `oem_locked`).
 - **Restoring:** its bootloader lists no partition sizes in `getvar all`; the app asks for those of the
   backup's partitions one by one. It refuses a boot partition that differs from its build ("Preflash
   validation failed"); the app then restarts it into fastbootd and writes from there.
@@ -256,8 +259,8 @@ and bootloader". What its pages do, as the phone behaved:
 
 ## Motorola Edge 50 Neo
 
-The Edge 50 Neo (`vienna`, MediaTek MT6878) takes the same way, but none of it has run on the phone yet, and
-there is no image for it. What its bootloader can do is not known, so the app expects no more of it than of the
+The Edge 50 Neo (`vienna`, MediaTek MT6878) takes the same way. Unlocking has worked on the phone, nothing
+else has run on it yet, and there is no image for it. What else its bootloader can do is not known, so the app expects no more of it than of the
 Plinius's: the rescue system goes into `init_boot`. The original goes back from the bootloader, and its
 checksum is known from the package before the rescue system starts for the first time, so the phone finds back to
 Android even if the rescue system does not start on it.

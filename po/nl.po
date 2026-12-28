@@ -506,6 +506,38 @@ msgstr ""
 msgid "The bootloader did not take the code: {error}"
 msgstr "De bootloader heeft de code niet geaccepteerd: {error}"
 
+#: pocketarch-installer:2595
+#, python-brace-format
+msgid "The bootloader answered: {answer}"
+msgstr "De bootloader antwoordde: {answer}"
+
+#: pocketarch-installer:7450
+msgid ""
+"“OEM unlocking” is still off in Android, so the bootloader refused the code. "
+"Nothing was erased. Restart the phone, do steps 1 and 2 there, then start "
+"the bootloader again and enter the code once more. Keep the mail with it "
+"until then."
+msgstr ""
+"“OEM-ontgrendeling” staat in Android nog uit, daarom heeft de bootloader de "
+"code geweigerd. Er is niets gewist. Herstart de telefoon, voer daar stap 1 "
+"en 2 uit, start daarna de bootloader opnieuw en voer de code nog een keer "
+"in. Bewaar de mail met de code tot dan."
+
+#: pocketarch-installer:7450
+msgid "Do steps 1 and 2 first, even if the phone is in its bootloader already"
+msgstr ""
+"Voer eerst stap 1 en 2 uit, ook als de telefoon al in de bootloader staat"
+
+#: pocketarch-installer:7450
+msgid ""
+"While “OEM unlocking” is off, the bootloader refuses the code from Motorola. "
+"The app cannot see from here whether it is on. If you are not sure, restart "
+"the phone and look."
+msgstr ""
+"Zolang “OEM-ontgrendeling” uit staat, weigert de bootloader de code van "
+"Motorola. De app kan hiervandaan niet zien of het aan staat. Twijfel je, "
+"herstart dan de telefoon en kijk het na."
+
 #: pocketarch-installer:2636
 #, python-brace-format
 msgid "This folder holds no Motorola firmware ({file}): {error}"
@@ -3039,19 +3071,22 @@ msgstr "Kopiëren"
 #: pocketarch-installer:8320
 msgid ""
 "Sign in to your Motorola account, or create one, and add the phone there "
-"with its IMEI (Settings → About phone)."
+"with its IMEI (Settings → About phone). If that does not work, go straight "
+"to the unlock page."
 msgstr ""
 "Meld je aan bij je Motorola-account, of maak er een aan, en voeg daar de "
-"telefoon toe met zijn IMEI (Instellingen → Over de telefoon)."
+"telefoon toe met zijn IMEI (Instellingen → Over de telefoon). Lukt dat niet, "
+"ga dan meteen naar de ontgrendelpagina."
 
 #: pocketarch-installer:8323
 #, python-brace-format
 msgid ""
 "Sign in to your Motorola account, or create one, and add the phone there "
-"with its IMEI: {imei}"
+"with its IMEI: {imei}. If that does not work, go straight to the unlock page."
 msgstr ""
 "Meld je aan bij je Motorola-account, of maak er een aan, en voeg daar de "
-"telefoon toe met zijn IMEI: {imei}"
+"telefoon toe met zijn IMEI: {imei}. Lukt dat niet, ga dan meteen naar de "
+"ontgrendelpagina."
 
 #: pocketarch-installer:8326
 msgid ""
@@ -3079,16 +3114,15 @@ msgstr ""
 
 #: pocketarch-installer:8332
 msgid ""
-"Once the phone is in your account, open Motorola's unlock page. Paste the "
-"unlock data into the field under “Make sure your device is unlockable”, "
-"click “Can my device be unlocked?”, agree and request the unlock key. If the "
-"button does nothing, open the page in Google Chrome or Chromium."
+"Open Motorola's unlock page. Paste the unlock data into the field under "
+"“Make sure your device is unlockable”, click “Can my device be unlocked?”, "
+"agree and request the unlock key. If the button does nothing, open the page "
+"in Google Chrome or Chromium."
 msgstr ""
-"Zodra de telefoon in je account staat, open je de ontgrendelpagina van "
-"Motorola. Plak de ontgrendelgegevens in het veld onder “Make sure your "
-"device is unlockable”, klik op “Can my device be unlocked?”, ga akkoord en "
-"vraag de ontgrendelsleutel aan. Doet de knop niets, open de pagina dan in "
-"Google Chrome of Chromium."
+"Open de ontgrendelpagina van Motorola. Plak de ontgrendelgegevens in het "
+"veld onder “Make sure your device is unlockable”, klik op “Can my device be "
+"unlocked?”, ga akkoord en vraag de ontgrendelsleutel aan. Doet de knop "
+"niets, open de pagina dan in Google Chrome of Chromium."
 
 #: pocketarch-installer:8335
 msgid ""

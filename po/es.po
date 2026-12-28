@@ -508,6 +508,38 @@ msgstr ""
 msgid "The bootloader did not take the code: {error}"
 msgstr "El bootloader no ha aceptado el código: {error}"
 
+#: pocketarch-installer:2595
+#, python-brace-format
+msgid "The bootloader answered: {answer}"
+msgstr "El bootloader respondió: {answer}"
+
+#: pocketarch-installer:7450
+msgid ""
+"“OEM unlocking” is still off in Android, so the bootloader refused the code. "
+"Nothing was erased. Restart the phone, do steps 1 and 2 there, then start "
+"the bootloader again and enter the code once more. Keep the mail with it "
+"until then."
+msgstr ""
+"El «Desbloqueo de OEM» sigue desactivado en Android, por eso el bootloader "
+"rechazó el código. No se borró nada. Reinicia el teléfono, haz allí los "
+"pasos 1 y 2, vuelve a arrancar el bootloader e introduce el código otra vez. "
+"Guarda el correo con el código hasta entonces."
+
+#: pocketarch-installer:7450
+msgid "Do steps 1 and 2 first, even if the phone is in its bootloader already"
+msgstr ""
+"Haz primero los pasos 1 y 2, aunque el teléfono ya esté en el bootloader"
+
+#: pocketarch-installer:7450
+msgid ""
+"While “OEM unlocking” is off, the bootloader refuses the code from Motorola. "
+"The app cannot see from here whether it is on. If you are not sure, restart "
+"the phone and look."
+msgstr ""
+"Mientras el «Desbloqueo de OEM» esté desactivado, el bootloader rechaza el "
+"código de Motorola. La aplicación no puede ver desde aquí si está activado. "
+"Si no estás seguro, reinicia el teléfono y compruébalo."
+
 #: pocketarch-installer:2636
 #, python-brace-format
 msgid "This folder holds no Motorola firmware ({file}): {error}"
@@ -3059,19 +3091,22 @@ msgstr "Copiar"
 #: pocketarch-installer:8320
 msgid ""
 "Sign in to your Motorola account, or create one, and add the phone there "
-"with its IMEI (Settings → About phone)."
+"with its IMEI (Settings → About phone). If that does not work, go straight "
+"to the unlock page."
 msgstr ""
 "Inicia sesión en tu cuenta de Motorola, o crea una, y añade allí el teléfono "
-"con su IMEI (Ajustes → Información del teléfono)."
+"con su IMEI (Ajustes → Información del teléfono). Si no funciona, ve "
+"directamente a la página de desbloqueo."
 
 #: pocketarch-installer:8323
 #, python-brace-format
 msgid ""
 "Sign in to your Motorola account, or create one, and add the phone there "
-"with its IMEI: {imei}"
+"with its IMEI: {imei}. If that does not work, go straight to the unlock page."
 msgstr ""
 "Inicia sesión en tu cuenta de Motorola, o crea una, y añade allí el teléfono "
-"con su IMEI: {imei}"
+"con su IMEI: {imei}. Si no funciona, ve directamente a la página de "
+"desbloqueo."
 
 #: pocketarch-installer:8326
 msgid ""
@@ -3100,16 +3135,15 @@ msgstr ""
 
 #: pocketarch-installer:8332
 msgid ""
-"Once the phone is in your account, open Motorola's unlock page. Paste the "
-"unlock data into the field under “Make sure your device is unlockable”, "
-"click “Can my device be unlocked?”, agree and request the unlock key. If the "
-"button does nothing, open the page in Google Chrome or Chromium."
+"Open Motorola's unlock page. Paste the unlock data into the field under "
+"“Make sure your device is unlockable”, click “Can my device be unlocked?”, "
+"agree and request the unlock key. If the button does nothing, open the page "
+"in Google Chrome or Chromium."
 msgstr ""
-"Cuando el teléfono esté en tu cuenta, abre la página de desbloqueo de "
-"Motorola. Pega los datos de desbloqueo en el campo bajo «Make sure your "
-"device is unlockable», pulsa «Can my device be unlocked?», acepta y solicita "
-"la clave de desbloqueo. Si el botón no hace nada, abre la página en Google "
-"Chrome o Chromium."
+"Abre la página de desbloqueo de Motorola. Pega los datos de desbloqueo en el "
+"campo bajo «Make sure your device is unlockable», pulsa «Can my device be "
+"unlocked?», acepta y solicita la clave de desbloqueo. Si el botón no hace "
+"nada, abre la página en Google Chrome o Chromium."
 
 #: pocketarch-installer:8335
 msgid ""

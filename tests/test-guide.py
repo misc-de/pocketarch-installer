@@ -2803,17 +2803,58 @@ for code, answers, words in (("nonsense", {}, "not a code"),
         check(f"refused: {words}", False)
     except app.Failed as e:
         check(f"refused: {words}", words in str(e))
+# A bootloader that only warns the first time and wants the command again
+class WarnsFirst:
+    def __init__(self, *answers):
+        self.answers, self.sent = list(answers), []
+
+    def oem(self, *args, timeout=30):
+        self.sent.append(args)
+        return self.answers[len(self.sent) - 1]
+
+    def unlocked(self):
+        self.asked_after = len(self.sent)
+        return len(self.sent) == len(self.answers)
+
+
+warning = "(bootloader) WARNING: This command erases user data.\n(bootloader) Please re-run this command to continue.\nOKAY\n"
+for first in ((0, warning), (1, warning + "FAILED (remote: '')\n")):
+    warns = WarnsFirst(first, (0, "OKAY [  0.1s]\n"))
+    app.motorola_unlock(types.SimpleNamespace(access=warns), "ABCD1234EFGH5678IJKL", said.append)
+    check("a bootloader that only warns first gets the code a second time, and no third",
+          warns.sent == [("unlock", "ABCD1234EFGH5678IJKL")] * 2
+          and warns.asked_after == 2 and said[-1] == "Waiting for the bootloader…")
+# What an Edge 50 Neo answered with OEM unlocking off, with OKAY
+off = "(bootloader) Check 'Allow OEM Unlock' in Android Settings > Developer\n(bootloader)  Options\nOKAY [  0.002s]\n"
+for answers in (((0, off),), ((0, warning), (0, off))):
+    refuses = WarnsFirst(*answers, (0, ""))
+    try:
+        app.motorola_unlock(types.SimpleNamespace(access=refuses), "ABCD1234EFGH5678IJKL", said.append)
+        check("OEM unlocking off", False)
+    except app.OemUnlockingOff as e:
+        check("OEM unlocking off: said at once, not after three minutes of waiting",
+              "steps 1 and 2" in str(e) and "Nothing was erased" in str(e) and len(refuses.sent) == len(answers))
+done_before = WarnsFirst((0, "(bootloader) Unlocked, do not unplug again\n"), (1, "(bootloader) Already unlocked\nFAILED\n"))
+app.motorola_unlock(types.SimpleNamespace(access=done_before), "ABCD1234EFGH5678IJKL", said.append)
+check("unlocked by the first already: the refusal of the second is no failure", len(done_before.sent) == 2)
+once = WarnsFirst((0, "(bootloader) Unlock completed! Wait to reboot\nOKAY\n"))
+app.motorola_unlock(types.SimpleNamespace(access=once), "ABCD1234EFGH5678IJKL", said.append)
+check("otherwise once; what the bootloader answers is shown", len(once.sent) == 1
+      and said[-1].endswith("The bootloader answered: Unlock completed! Wait to reboot"))
+check("its answer without the code", app.bootloader_answer("(bootloader) Code ABCD1234EFGH5678IJKL seen\nOKAY\n"
+      "Finished. Total time: 0.1s\n", "ABCD1234EFGH5678IJKL") == "Code … seen")
 real_sleep, real_monotonic = app.time.sleep, app.time.monotonic
 clock = [0.0]
 app.time.sleep = lambda s: clock.__setitem__(0, clock[0] + s)
 app.time.monotonic = lambda: clock[0]
-fastboot_answers({("oem", "unlock", "ABCD1234EFGH5678IJKL"): (0, "", "OKAY\n"),
+fastboot_answers({("oem", "unlock", "ABCD1234EFGH5678IJKL"): (0, "", "(bootloader) Not allowed\nOKAY\n"),
                   ("getvar", "securestate"): (0, "", "securestate: oem_locked\n")})
 try:
     app.motorola_unlock(types.SimpleNamespace(access=fb), "ABCD1234EFGH5678IJKL", said.append)
     check("declined on the phone: the app stops waiting", False)
 except app.Failed as e:
-    check("declined on the phone: the app stops waiting", "declined" in str(e) and clock[0] >= 180)
+    check("declined on the phone: the app stops waiting", "declined" in str(e) and clock[0] >= 180
+          and "The bootloader answered: Not allowed" in str(e))
 
 # Motorola's "getvar all" lists no partition sizes; the app asks for the ones it needs, on every load again
 fb = app.FastbootAccess("ZY1")
@@ -3381,10 +3422,14 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
     check("the same on a locked Plinius", "Unlock bootloader…" in texts(plain) and not {"Phone", "Rescue system"} & texts(plain))
     steps = {w.get_title()[:12]: w for w in widgets(moto_page) if isinstance(w, app.Adw.PreferencesRow)}
     inside = lambda start: widgets(next(w for title, w in steps.items() if start.startswith(title)))
+    marked = lambda css: [w.get_title()[:20] for w in widgets(moto_page) if w.has_css_class(css)]
+    check("the steps in Android stand out before anything is entered, with a way to restart",
+          [t[:12] for t in marked("step-first")] == ["Do steps 1 a", "In Android, ", "Connect the "]
+          and "Restart" in texts(moto_page.oem_hint))
     order = [w.get_title() for w in widgets(moto_page) if isinstance(w, app.Adw.PreferencesRow)]
     check("first the phone goes into the Motorola account, then to the unlock page",
           next(n for n, t in enumerate(order) if t.startswith("Sign in to your Motorola account")) + 1
-          == next(n for n, t in enumerate(order) if t.startswith("Once the phone is in your account")))
+          == next(n for n, t in enumerate(order) if t.startswith("Open Motorola's unlock page")))
     opened = []
     real_launcher, app.Gtk.UriLauncher = app.Gtk.UriLauncher, lambda uri: types.SimpleNamespace(
         launch=lambda *_a: opened.append(uri))
@@ -3394,8 +3439,8 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
     check("each button opens its own page", opened == [app.MOTOROLA_ACCOUNT, app.MOTOROLA_PORTAL])
     check("the account, the unlock page with the unlock data and the code are part of the step that needs them",
           "Open Motorola account" in {t for w in inside("Sign in to your Motorola account") for t in texts(w)}
-          and "Open unlock page" in {t for w in inside("Once the phone is in your account") for t in texts(w)}
-          and moto_page.unlock_data in inside("Once the phone is in your account")
+          and "Open unlock page" in {t for w in inside("Open Motorola's unlock page") for t in texts(w)}
+          and moto_page.unlock_data in inside("Open Motorola's unlock page")
           and {moto_page.unlock_code, moto_page.unlock_button} <= set(inside("Motorola sends the code"))
           and not {"Unlock data", "Open Motorola account", "Open unlock page", "Code from Motorola's mail"}
           & {w.get_title() for w in widgets(moto_page) if isinstance(w, app.Adw.PreferencesRow)})
@@ -3408,6 +3453,7 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
     copies = [w for w in widgets(step) if isinstance(w, app.Gtk.Button) and w.get_tooltip_text() == "Copy"]
     check("the first IMEI stands in the step that needs it, with a button to copy it", len(copies) == 1
           and "add the phone there with its IMEI: 350000000000006" in step.get_title()
+          and "If that does not work, go straight to the unlock page." in step.get_title()
           and not any("(Settings → About phone)." in t for t in texts(imei_page))
           and "350000000000006" not in str(moto_win.config))
     with_imei.access.vars["imei"] = "<b>not a number"
@@ -3418,6 +3464,23 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
     check("with a code it can start", unlock_button.get_sensitive())
     moto_page.unlock_code.set_text("ABCD")
     check("not with half of it", not unlock_button.get_sensitive())
+    alerts, restarted = [], []
+    real_refresh = getattr(scanner, "refresh", None)
+    scanner.refresh = lambda _key: None
+    real_alert, app.alert = app.alert, lambda *a, **_k: alerts.append(a)
+    moto_page.restart = restarted.append
+    moto_page.unlock_code.set_text("ABCD1234EFGH5678IJKL")
+    moto_page.on_motorola_unlock()
+    moto_page.device.access.oem = lambda *_a, **_k: (0, off)
+    alerts[0][4]("unlock")
+    check("the code refused for OEM unlocking: the missing steps in red, a banner, the code still there",
+          alerts[1][1] == "OEM unlocking is still off" and moto_page.banner.get_revealed()
+          and len(marked("step-missing")) == 3 and not marked("step-first") and unlock_button.get_sensitive()
+          and moto_page.unlock_code.get_text() == "ABCD1234EFGH5678IJKL")
+    alerts[1][4]("close")
+    alerts[1][4]("restart")
+    check("and from there back to Android", restarted == [""])
+    app.alert, scanner.refresh = real_alert, real_refresh
     check("unlocked: the phone is described as before", "Phone" in texts(app.RescuePage(moto_win, app.Device(
         "fastboot:ZY1", "fastboot", MotoAccess("yes"), {"codename": "ctwo", "serial": "ZY1"}))))
     shown = texts(app.RescuePage(moto_win, app.Device("fastboot:ZY1", "fastboot", MotoAccess("yes"),
