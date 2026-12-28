@@ -168,9 +168,13 @@ if [[ -n $release ]]; then
 	public=$out/public
 	[[ -d $public/objects ]] || ostree init --repo="$public" --mode=archive-z2
 	gpgargs=(--gpg-sign="$key" --gpg-homedir="$gpghome")
+	# pull-local takes a ref's commit from the summary, which does not know yet what came from the remote host
+	ostree --repo="$out/repo" summary --update
 	for arch in "${arches[@]}"; do
 		msg "Signing $id $version for $arch into $public"
 		ostree --repo="$public" pull-local "$out/repo" "app/$id/$arch/master"
+		[[ $(ostree --repo="$public" rev-parse "app/$id/$arch/master") == "$(ostree --repo="$out/repo" rev-parse "app/$id/$arch/master")" ]] ||
+			die "$public did not get the $arch build of $version"
 		flatpak build-sign "$public" "$id" master --arch="$arch" "${gpgargs[@]}"
 	done
 	# A static delta built before the signature would carry the unsigned commit, and the install would
