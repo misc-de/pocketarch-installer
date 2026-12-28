@@ -24,9 +24,9 @@ per step; what is not needed right away is folded away. The download starts only
 come while the phone is checked: the bar shows its progress under its step, and ticks it when it is done
 before the check.
 
-1. **Connect:** the start page asks for the cable; how to turn on the developer options, "OEM unlocking" and
-   "USB debugging" is folded under it, and below it "Phone not found?" says how to start the bootloader (off,
-   then Volume down and Power, "fastboot" if the menu offers it), where the app finds every phone. Meanwhile
+1. **Connect:** the start page asks for the cable and says how to start the bootloader (off, then Volume down and
+   Power, "fastboot" if the menu offers it), where the app finds every phone. USB debugging is not needed; an
+   Android that has it on is found without the bootloader too. Meanwhile
    the app looks up the newest image from `https://dl.pocketarch.eu/images/latest.json` (name, https link on
    the same server, size, SHA-256), shown from step 2 on. A phone that turns up opens step 2 by itself.
    Connected phones are listed with what to do (a phone in the USB network whose system needs a login says so,
@@ -41,7 +41,8 @@ before the check.
    waits for a click on **Unlock and erase…** in the app; the phone then asks once more: Volume down moves
    through its menu, Power selects), into the rescue system, which reads the memory card. If
    "OEM unlocking" is still off, the app restarts the phone into Volla OS, shows the two taps there, and
-   after "Continue" takes it back to the bootloader.
+   after "Continue" takes it back to the bootloader. Without USB debugging the app does not see the phone
+   in Volla OS: the page then shows the taps together with the way back to the bootloader by hand.
 3. **Download:** into `~/.local/share/pocketarch-installer/images`, only when **Download** is clicked; **Choose an
    image file…** takes one from this computer instead. An image downloaded before is only checked. **Pause** keeps what came so far as `.part`, and **Resume** goes
    on from there, as does a download that stopped by itself or with the app; a damaged one is deleted.

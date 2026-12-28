@@ -2130,6 +2130,48 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
     check("a Plinius with its bootloader open: on to the installation, the memory card not named",
           {"Volla Phone Plinius", "Bootloader unlocked", "Continue to the installation"} <= shown
           and "Check the memory card" not in shown and not any("emory card" in t for t in shown))
+    # OEM unlocking still off: the phone goes to Volla OS, where the app sees it only with USB debugging on
+    restarts = []
+
+    def in_fastboot(ability):
+        access = app.FastbootAccess("S1")
+        access.vars, access.unlock_ability = {"product": "ansuz", "unlocked": "no"}, ability
+        access.reboot = lambda target="": restarts.append(target)
+        return app.Device("fastboot:S1", "fastboot", access, {"serial": "S1", "codename": "ansuz"})
+
+    def no_phone(page):
+        scanner.devices = {}
+        page.on_devices([])
+
+    locked = in_fastboot(False)
+    oem = app.InstallPage(win, locked)
+    oem.start()
+    find(oem, app.Adw.ButtonRow, "Restart into Volla OS").emit("activated")
+    no_phone(oem)
+    shown = texts(oem)
+    check("OEM unlocking off, the phone in Volla OS and not visible: what to do there and how to come back",
+          restarts == [""] and {"Turn on OEM unlocking",
+                                "On the phone, open Settings → About phone and tap “Build number” seven times.",
+                                "Open Settings → System → Developer options and turn on “OEM unlocking”.",
+                                "Turn the phone off completely.",
+                                "Select “fastboot” with Volume down and confirm with Power.",
+                                "Waiting for the phone…"} <= shown
+          and "Continue" not in shown)
+    oem.on_devices([in_volla])
+    shown = texts(oem)
+    check("with USB debugging on it shows up there: Continue, and the app restarts it itself",
+          {"Turn on OEM unlocking", "Continue"} <= shown and "Turn the phone off completely." not in shown)
+    no_phone(oem)
+    oem.on_devices([in_fastboot(False)])
+    check("back in the bootloader with OEM unlocking still off: asked for again",
+          "OEM unlocking is still off" in texts(oem))
+    no_phone(oem)
+    oem.on_devices([in_fastboot(True)])
+    check("back in the bootloader with OEM unlocking on: on to unlocking", "Unlock and erase…" in texts(oem))
+    no_phone(oem)
+    check("from then on a phone that is gone is only waited for", "Turn on OEM unlocking" not in texts(oem)
+          and "Waiting for the phone. If nothing happens, check the cable." in texts(oem))
+    scanner.devices = {phone.key: phone}
     app.return_row(win, phone).emit("activated")
     back = pages.pop()
     check("the way back opens from the installation", isinstance(back, app.ReturnPage))
@@ -2141,10 +2183,11 @@ if app.Gdk.Display.get_default() is not None and os.environ.get("GDK_BACKEND") =
     app.Window.update_phone_list(start)
     shown = texts(start_box)
     check("the start page without a phone: how to connect it, and that the app waits",
-          {"Connect the phone", "Is USB debugging on?", "Waiting for the phone…"} <= shown
+          {"Connect the phone", "Waiting for the phone…"} <= shown
+          and not any("USB debugging" in t for t in shown)
           and not any("Plinius" in t for t in shown))
     check("the start page without a phone: how to start the bootloader, where the app finds every phone",
-          {"Phone not found?", "Turn the phone off completely.",
+          {"Start the bootloader", "Turn the phone off completely.",
            "Press and hold Volume down and Power at the same time until a menu appears.",
            "If the menu offers “fastboot”, select it with Volume down and confirm with Power.",
            "The phone appears here by itself after a few seconds."} <= shown

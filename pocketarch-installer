@@ -6795,8 +6795,8 @@ def step_row(n, text, suffix, below):
     return r
 
 
-def not_found_steps():
-    """How to start the bootloader of a phone the app does not find, without knowing which one it is: the
+def start_bootloader_steps():
+    """How to start the bootloader of a phone that is not connected yet, without knowing which one it is: the
     Plinius shows a menu with “fastboot” in it, the Motorola Edge 50 Ultra is in fastboot with its menu."""
     return (
         _("Turn the phone off completely."),
@@ -10423,15 +10423,6 @@ class VollaReturnPage(ChangePage):
 
 # --- The guided installation -------------------------------------------------------------------------
 
-def prepare_steps():
-    """What happens on a phone with Volla OS before the app can take over."""
-    return (
-        _("On the phone, open Settings → About phone and tap “Build number” seven times."),
-        _("Open Settings → System → Developer options and turn on “OEM unlocking” and “USB debugging”."),
-        _("Connect the phone to this computer with a USB-C cable and allow USB debugging on the phone."),
-    )
-
-
 def radio_row(title, subtitle, group=None, active=False):
     """An ActionRow with a round check button; group is the first button of the same choice."""
     check = Gtk.CheckButton(valign=Gtk.Align.CENTER, active=active)
@@ -10848,6 +10839,9 @@ class InstallPage(FollowingPage):
             group.add(spinner_row(_("Restoring the previous start… The progress is on the page in front.")))
             prefs.add(group)
             return
+        if self.waiting and self.need_oem and not self.starting:
+            self.add_oem_by_hand(prefs)
+            return
         if self.waiting or self.starting and not d.rescue:
             self.add_waiting(prefs)
             return
@@ -11094,6 +11088,19 @@ class InstallPage(FollowingPage):
                 "The system on the phone does not let the app restart it. Please start the bootloader by hand."),
                 fastboot_steps()))
 
+    def add_oem_by_hand(self, prefs):
+        """The phone went to Volla OS for OEM unlocking and is not on USB: still on its way, or its USB debugging is
+        off, and then the app never sees it there. So the way back to the bootloader is shown as well. Once it
+        shows up, in_system goes on."""
+        prefs.add(steps_group(_("Turn on OEM unlocking"), _(
+            "On the phone, once Volla OS has started. Then start the bootloader again, where the app goes on."), (
+            _("On the phone, open Settings → About phone and tap “Build number” seven times."),
+            _("Open Settings → System → Developer options and turn on “OEM unlocking”."),
+            *fastboot_steps()[1:])))
+        group = Adw.PreferencesGroup()
+        group.add(spinner_row(_("Waiting for the phone…")))
+        prefs.add(group)
+
     def oem_done(self):
         self.need_oem = False
         self.done.discard((self.device.serial or self.device.key, "bootloader"))
@@ -11102,6 +11109,9 @@ class InstallPage(FollowingPage):
     def in_bootloader(self, prefs):
         d, config = self.device, self.win.config
         unlocked = bootloader_open(d)
+        if unlocked or d.access.unlock_ability:
+            # Turned on meanwhile, by hand (see add_oem_by_hand)
+            self.need_oem = False
         if unlocked is False:
             self.add_unlock(prefs)
             return
@@ -11706,8 +11716,8 @@ class Window(Adw.ApplicationWindow):
         box.append(self.connected_holder)
         status = Adw.StatusPage(icon_name="phone-symbolic", title=_("Connect the phone"), vexpand=True,
                                 description=GLib.markup_escape_text(_(
-                                    "Connect the phone to this computer with a USB-C cable. The app finds it by "
-                                    "itself.")))
+                                    "Connect the phone to this computer with a USB-C cable and start its bootloader. "
+                                    "The app finds it there by itself.")))
         status.set_child(Adw.Clamp(maximum_size=560, child=box))
         start = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         start.append(StepBar(CONNECT))
@@ -11776,18 +11786,9 @@ class Window(Adw.ApplicationWindow):
     def waiting_box(self):
         """No phone yet: how to make it show up, and that the app is waiting."""
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
-        how = Adw.PreferencesGroup()
-        usb = Adw.ExpanderRow(title=_("Is USB debugging on?"), subtitle=_("How to turn it on"))
-        for n, text in enumerate(prepare_steps(), 1):
-            r = row(text)
-            r.add_prefix(Gtk.Label(label=str(n), width_chars=2, css_classes=["dim-label"]))
-            usb.add_row(r)
-        how.add(usb)
-        box.append(how)
-        # A phone with PocketArch, or one without USB debugging, may show itself to the app only in its
-        # bootloader. Right on the page, not behind a button: the app cannot do this step itself
-        box.append(steps_group(_("Phone not found?"), _(
-            "Start its bootloader (fastboot), where the app finds every phone."), not_found_steps()))
+        # In its bootloader the app finds every phone, whatever its system allows. Right on the page, not behind
+        # a button: the app cannot do this step itself. A running Android with USB debugging on is found as well
+        box.append(steps_group(_("Start the bootloader"), "", start_bootloader_steps()))
         searching = Gtk.Box(halign=Gtk.Align.CENTER, spacing=8)
         searching.append(Adw.Spinner())
         searching.append(Gtk.Label(label=_("Waiting for the phone…"), css_classes=["dim-label"]))

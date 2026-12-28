@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pocketarch-installer\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 22:31+0100\n"
+"POT-Creation-Date: 2026-12-27 23:09+0100\n"
 "PO-Revision-Date: 2026-10-28 11:05+0100\n"
 "Last-Translator: pocketarch-installer\n"
 "Language-Team: none\n"
@@ -295,7 +295,7 @@ msgstr "No se pudo leer la lista de particiones."
 msgid "The phone was disconnected."
 msgstr "Se ha perdido la conexión con el teléfono."
 
-#: pocketarch-installer:1873 pocketarch-installer:11012
+#: pocketarch-installer:1873 pocketarch-installer:11006
 msgid "Bootloader"
 msgstr "Bootloader"
 
@@ -308,7 +308,7 @@ msgstr ""
 "inténtalo otra vez."
 
 #: pocketarch-installer:1967 pocketarch-installer:3448
-#: pocketarch-installer:11772
+#: pocketarch-installer:11782
 msgid "Unknown phone"
 msgstr "Teléfono desconocido"
 
@@ -429,7 +429,7 @@ msgstr ""
 msgid "fastboot could not start the rescue system: {error}"
 msgstr "fastboot no pudo arrancar el sistema de rescate: {error}"
 
-#: pocketarch-installer:2475 pocketarch-installer:11153
+#: pocketarch-installer:2475 pocketarch-installer:11163
 msgid ""
 "Confirm on the phone: select unlocking with Volume down and confirm with "
 "Power."
@@ -443,7 +443,7 @@ msgid "The bootloader was not unlocked: {error}"
 msgstr "El bootloader no se ha desbloqueado: {error}"
 
 #: pocketarch-installer:2481 pocketarch-installer:2587
-#: pocketarch-installer:11880
+#: pocketarch-installer:11881
 msgid "Waiting for the bootloader…"
 msgstr "Esperando al bootloader…"
 
@@ -646,7 +646,8 @@ msgstr ""
 "El teléfono se ha desconectado del USB; esperando a que vuelva y después "
 "todo otra vez desde el principio."
 
-#: pocketarch-installer:2835 pocketarch-installer:11793
+#: pocketarch-installer:2835 pocketarch-installer:11101
+#: pocketarch-installer:11794
 msgid "Waiting for the phone…"
 msgstr "Esperando al teléfono…"
 
@@ -1133,7 +1134,7 @@ msgstr "El nombre de una partición no es válido."
 #: pocketarch-installer:8395 pocketarch-installer:8427
 #: pocketarch-installer:8431 pocketarch-installer:8475
 #: pocketarch-installer:8889 pocketarch-installer:9640
-#: pocketarch-installer:11432
+#: pocketarch-installer:11442
 msgid "Unnamed system"
 msgstr "Sistema sin nombre"
 
@@ -1684,8 +1685,8 @@ msgstr "Los dos PIN no coinciden."
 msgid "The PIN could not be prepared."
 msgstr "No se pudo preparar el PIN."
 
-#: pocketarch-installer:5834 pocketarch-installer:11280
-#: pocketarch-installer:11636
+#: pocketarch-installer:5834 pocketarch-installer:11290
+#: pocketarch-installer:11646
 msgid "Language"
 msgstr "Idioma"
 
@@ -1776,7 +1777,7 @@ msgstr "Comprobando la imagen descargada antes"
 msgid "Checking what was downloaded so far"
 msgstr "Comprobando lo descargado hasta ahora"
 
-#: pocketarch-installer:6111 pocketarch-installer:10670
+#: pocketarch-installer:6111 pocketarch-installer:10661
 msgid "Downloading PocketArch"
 msgstr "Descargando PocketArch"
 
@@ -1861,7 +1862,7 @@ msgstr "El lugar nuevo no está en la tarjeta de memoria."
 
 #: pocketarch-installer:6542 pocketarch-installer:9847
 #: pocketarch-installer:9892 pocketarch-installer:9946
-#: pocketarch-installer:11556
+#: pocketarch-installer:11566
 msgid "That is not possible"
 msgstr "Eso no es posible"
 
@@ -1893,14 +1894,14 @@ msgstr "Una imagen comprimida se descomprime primero. Eso tarda unos minutos."
 #: pocketarch-installer:9902 pocketarch-installer:9958
 #: pocketarch-installer:9984 pocketarch-installer:9997
 #: pocketarch-installer:10012 pocketarch-installer:10232
-#: pocketarch-installer:10373 pocketarch-installer:10927
-#: pocketarch-installer:11160 pocketarch-installer:11461
-#: pocketarch-installer:11926
+#: pocketarch-installer:10373 pocketarch-installer:10921
+#: pocketarch-installer:11170 pocketarch-installer:11471
+#: pocketarch-installer:11927
 msgid "Cancel"
 msgstr "Cancelar"
 
 #: pocketarch-installer:6749 pocketarch-installer:8509
-#: pocketarch-installer:9814 pocketarch-installer:10643
+#: pocketarch-installer:9814 pocketarch-installer:10634
 msgid "This image cannot be installed"
 msgstr "Esta imagen no se puede instalar"
 
@@ -1912,8 +1913,8 @@ msgstr "Esta imagen no se puede instalar"
 #: pocketarch-installer:8509 pocketarch-installer:9618
 #: pocketarch-installer:9814 pocketarch-installer:9847
 #: pocketarch-installer:9892 pocketarch-installer:9946
-#: pocketarch-installer:10643 pocketarch-installer:11556
-#: pocketarch-installer:11985
+#: pocketarch-installer:10634 pocketarch-installer:11566
+#: pocketarch-installer:11986
 msgid "Close"
 msgstr "Cerrar"
 
@@ -2092,7 +2093,7 @@ msgid "Restart"
 msgstr "Reiniciar"
 
 #: pocketarch-installer:7233 pocketarch-installer:7306
-#: pocketarch-installer:9335 pocketarch-installer:11131
+#: pocketarch-installer:9335 pocketarch-installer:11141
 msgid "Unlock the bootloader"
 msgstr "Desbloquear el bootloader"
 
@@ -2126,7 +2127,7 @@ msgid "Unlocking did not finish"
 msgstr "El desbloqueo no ha terminado"
 
 #: pocketarch-installer:7274 pocketarch-installer:7346
-#: pocketarch-installer:11012
+#: pocketarch-installer:11006
 msgid "Bootloader unlocked"
 msgstr "Bootloader desbloqueado"
 
@@ -2138,11 +2139,11 @@ msgstr ""
 "rescate."
 
 #: pocketarch-installer:7282 pocketarch-installer:7354
-#: pocketarch-installer:11157
+#: pocketarch-installer:11167
 msgid "Unlock the bootloader?"
 msgstr "¿Desbloquear el bootloader?"
 
-#: pocketarch-installer:7283 pocketarch-installer:11158
+#: pocketarch-installer:7283 pocketarch-installer:11168
 msgid ""
 "This erases all personal data on the phone: apps, photos, messages and "
 "accounts. It cannot be undone. The phone then asks once more; select "
@@ -2154,7 +2155,7 @@ msgstr ""
 "botón de encendido."
 
 #: pocketarch-installer:7285 pocketarch-installer:7358
-#: pocketarch-installer:11160
+#: pocketarch-installer:11170
 msgid "Unlock and erase"
 msgstr "Desbloquear y borrar"
 
@@ -2278,8 +2279,8 @@ msgstr ""
 
 #: pocketarch-installer:7419 pocketarch-installer:7913
 #: pocketarch-installer:10049 pocketarch-installer:10408
-#: pocketarch-installer:10961 pocketarch-installer:11269
-#: pocketarch-installer:11527
+#: pocketarch-installer:10955 pocketarch-installer:11279
+#: pocketarch-installer:11537
 msgid "Done"
 msgstr "Hecho"
 
@@ -2301,8 +2302,8 @@ msgstr ""
 #: pocketarch-installer:10053 pocketarch-installer:10056
 #: pocketarch-installer:10274 pocketarch-installer:10277
 #: pocketarch-installer:10412 pocketarch-installer:10417
-#: pocketarch-installer:10967 pocketarch-installer:10971
-#: pocketarch-installer:11536 pocketarch-installer:11540
+#: pocketarch-installer:10961 pocketarch-installer:10965
+#: pocketarch-installer:11546 pocketarch-installer:11550
 msgid "Back"
 msgstr "Atrás"
 
@@ -2530,7 +2531,7 @@ msgstr "El teléfono se reinicia en su sistema normal."
 
 #: pocketarch-installer:7702 pocketarch-installer:8166
 #: pocketarch-installer:9400 pocketarch-installer:9556
-#: pocketarch-installer:11550
+#: pocketarch-installer:11560
 msgid "The phone is restarting"
 msgstr "El teléfono se está reiniciando"
 
@@ -2559,7 +2560,7 @@ msgstr "Cambiar…"
 msgid "Partitions"
 msgstr "Particiones"
 
-#: pocketarch-installer:7748 pocketarch-installer:11034
+#: pocketarch-installer:7748 pocketarch-installer:11028
 msgid "One moment…"
 msgstr "Un momento…"
 
@@ -2666,8 +2667,8 @@ msgstr ""
 "pequeñas. ¿Continuar de todos modos?"
 
 #: pocketarch-installer:7877 pocketarch-installer:9984
-#: pocketarch-installer:10965 pocketarch-installer:11084
-#: pocketarch-installer:11532
+#: pocketarch-installer:10959 pocketarch-installer:11078
+#: pocketarch-installer:11542
 msgid "Continue"
 msgstr "Continuar"
 
@@ -2939,7 +2940,7 @@ msgid ""
 msgstr ""
 "Aún sin copia. Solo cuenta con el original, no con el sistema de rescate."
 
-#: pocketarch-installer:8209 pocketarch-installer:11409
+#: pocketarch-installer:8209 pocketarch-installer:11419
 msgid "Not backed up yet"
 msgstr "Aún sin copia"
 
@@ -2963,7 +2964,8 @@ msgstr ""
 "Abre Ajustes → Información del teléfono y toca siete veces «Número de "
 "compilación» hasta que se activen las opciones para desarrolladores."
 
-#: pocketarch-installer:8255 pocketarch-installer:11083
+#: pocketarch-installer:8255 pocketarch-installer:11077
+#: pocketarch-installer:11098
 msgid "Open Settings → System → Developer options and turn on “OEM unlocking”."
 msgstr ""
 "Abre Ajustes → Sistema → Opciones para desarrolladores y activa «Desbloqueo "
@@ -3265,7 +3267,7 @@ msgstr "Reinicia el teléfono y elígelo en el menú de arranque."
 msgid "Install {name}?"
 msgstr "¿Instalar {name}?"
 
-#: pocketarch-installer:8540 pocketarch-installer:10459
+#: pocketarch-installer:8540 pocketarch-installer:10450
 msgid "Install"
 msgstr "Instalar"
 
@@ -3583,7 +3585,7 @@ msgstr ""
 msgid "This is a Volla Phone Plinius"
 msgstr "Este es un Volla Phone Plinius"
 
-#: pocketarch-installer:9280 pocketarch-installer:10874
+#: pocketarch-installer:9280 pocketarch-installer:10868
 msgid "This is not a Volla Phone Plinius"
 msgstr "Este no es un Volla Phone Plinius"
 
@@ -3604,7 +3606,7 @@ msgid "The bootloader is unlocked"
 msgstr "El bootloader está desbloqueado"
 
 #: pocketarch-installer:9285 pocketarch-installer:9565
-#: pocketarch-installer:9571 pocketarch-installer:11009
+#: pocketarch-installer:9571 pocketarch-installer:11003
 msgid "The bootloader is locked"
 msgstr "El bootloader está bloqueado"
 
@@ -3612,8 +3614,8 @@ msgstr "El bootloader está bloqueado"
 msgid "Whether the bootloader is unlocked is not known yet"
 msgstr "Aún no se sabe si el bootloader está desbloqueado"
 
-#: pocketarch-installer:9291 pocketarch-installer:10880
-#: pocketarch-installer:11813
+#: pocketarch-installer:9291 pocketarch-installer:10874
+#: pocketarch-installer:11814
 msgid "Log in…"
 msgstr "Iniciar sesión…"
 
@@ -3661,7 +3663,8 @@ msgstr ""
 #: pocketarch-installer:9364 pocketarch-installer:9485
 #: pocketarch-installer:9533 pocketarch-installer:9539
 #: pocketarch-installer:10197 pocketarch-installer:10300
-#: pocketarch-installer:11093 pocketarch-installer:11876
+#: pocketarch-installer:11087 pocketarch-installer:11791
+#: pocketarch-installer:11877
 msgid "Start the bootloader"
 msgstr "Arrancar el bootloader"
 
@@ -4199,8 +4202,8 @@ msgid "Finished swap, kept in {dir}"
 msgstr "Intercambio terminado, guardado en {dir}"
 
 #: pocketarch-installer:10051 pocketarch-installer:10272
-#: pocketarch-installer:10410 pocketarch-installer:10967
-#: pocketarch-installer:11534
+#: pocketarch-installer:10410 pocketarch-installer:10961
+#: pocketarch-installer:11544
 msgid "Cancelled"
 msgstr "Cancelado"
 
@@ -4238,8 +4241,8 @@ msgstr "Volver a Volla OS o Ubuntu Touch"
 msgid "How a phone with PocketArch gets its system from before back"
 msgstr "Cómo recupera un teléfono con PocketArch el sistema que tenía antes"
 
-#: pocketarch-installer:10105 pocketarch-installer:10838
-#: pocketarch-installer:11526
+#: pocketarch-installer:10105 pocketarch-installer:10829
+#: pocketarch-installer:11536
 msgid "PocketArch is installed"
 msgstr "PocketArch está instalado"
 
@@ -4285,12 +4288,12 @@ msgstr ""
 msgid "{where} · backup of {date}"
 msgstr "{where} · copia de seguridad del {date}"
 
-#: pocketarch-installer:10169 pocketarch-installer:11215
-#: pocketarch-installer:11373
+#: pocketarch-installer:10169 pocketarch-installer:11225
+#: pocketarch-installer:11383
 msgid "Inside the phone"
 msgstr "En el propio teléfono"
 
-#: pocketarch-installer:10169 pocketarch-installer:11212
+#: pocketarch-installer:10169 pocketarch-installer:11222
 msgid "On the memory card"
 msgstr "En la tarjeta de memoria"
 
@@ -4356,7 +4359,7 @@ msgid "With much data this takes a long time. Keep the phone connected."
 msgstr "Con muchos datos esto tarda bastante. Mantén el teléfono conectado."
 
 #: pocketarch-installer:10225 pocketarch-installer:10358
-#: pocketarch-installer:11389
+#: pocketarch-installer:11399
 msgid "I have copied what I still need"
 msgstr "He copiado lo que todavía necesito"
 
@@ -4455,7 +4458,7 @@ msgstr ""
 "Desbloquear el bootloader los había borrado. {system} arranca como el primer "
 "día."
 
-#: pocketarch-installer:10359 pocketarch-installer:11390
+#: pocketarch-installer:10359 pocketarch-installer:11400
 #, python-brace-format
 msgid "{Name} is erased with all its data."
 msgstr "{Name} se borra con todos sus datos."
@@ -4495,8 +4498,8 @@ msgstr ""
 "estaba escribiendo puede estar incompleta: restaura la copia de seguridad "
 "otra vez antes de usar el teléfono."
 
-#: pocketarch-installer:10414 pocketarch-installer:10970
-#: pocketarch-installer:11539
+#: pocketarch-installer:10414 pocketarch-installer:10964
+#: pocketarch-installer:11549
 #, python-brace-format
 msgid ""
 "{error}\n"
@@ -4508,150 +4511,127 @@ msgstr ""
 "El teléfono aún tiene el sistema de rescate, así que puedes volver a "
 "intentarlo."
 
-#: pocketarch-installer:10429 pocketarch-installer:11082
-msgid ""
-"On the phone, open Settings → About phone and tap “Build number” seven times."
-msgstr ""
-"En el teléfono, abre Ajustes → Información del teléfono y toca siete veces "
-"«Número de compilación»."
-
-#: pocketarch-installer:10430
-msgid ""
-"Open Settings → System → Developer options and turn on “OEM unlocking” and "
-"“USB debugging”."
-msgstr ""
-"Abre Ajustes → Sistema → Opciones para desarrolladores y activa «Desbloqueo "
-"de OEM» y «Depuración por USB»."
-
-#: pocketarch-installer:10431
-msgid ""
-"Connect the phone to this computer with a USB-C cable and allow USB "
-"debugging on the phone."
-msgstr ""
-"Conecta el teléfono a este ordenador con un cable USB-C y permite la "
-"depuración por USB en el teléfono."
-
-#: pocketarch-installer:10459
+#: pocketarch-installer:10450
 msgid "Connect"
 msgstr "Conectar"
 
-#: pocketarch-installer:10459
+#: pocketarch-installer:10450
 msgid "Check"
 msgstr "Comprobar"
 
-#: pocketarch-installer:10459 pocketarch-installer:10702
-#: pocketarch-installer:10902
+#: pocketarch-installer:10450 pocketarch-installer:10693
+#: pocketarch-installer:10896
 msgid "Download"
 msgstr "Descargar"
 
-#: pocketarch-installer:10615
+#: pocketarch-installer:10606
 msgid "Image of PocketArch"
 msgstr "Imagen de PocketArch"
 
-#: pocketarch-installer:10655 pocketarch-installer:10659
-#: pocketarch-installer:10742
+#: pocketarch-installer:10646 pocketarch-installer:10650
+#: pocketarch-installer:10733
 #, python-brace-format
 msgid "PocketArch {version}"
 msgstr "PocketArch {version}"
 
-#: pocketarch-installer:10660 pocketarch-installer:11268
+#: pocketarch-installer:10651 pocketarch-installer:11278
 msgid "PocketArch"
 msgstr "PocketArch"
 
-#: pocketarch-installer:10668
+#: pocketarch-installer:10659
 msgid "Checking the image… A compressed one takes a few minutes."
 msgstr "Comprobando la imagen… Una comprimida tarda unos minutos."
 
-#: pocketarch-installer:10674
+#: pocketarch-installer:10665
 msgid "Pause"
 msgstr "Pausar"
 
-#: pocketarch-installer:10681 pocketarch-installer:10757
+#: pocketarch-installer:10672 pocketarch-installer:10748
 #, python-brace-format
 msgid "{size}, ready"
 msgstr "{size}, listo"
 
-#: pocketarch-installer:10683 pocketarch-installer:10758
+#: pocketarch-installer:10674 pocketarch-installer:10749
 msgid "Other file…"
 msgstr "Otro archivo…"
 
-#: pocketarch-installer:10688
+#: pocketarch-installer:10679
 msgid "Looking for the newest version…"
 msgstr "Buscando la versión más reciente…"
 
-#: pocketarch-installer:10690
+#: pocketarch-installer:10681
 #, python-brace-format
 msgid "Paused: {done} of {total}"
 msgstr "En pausa: {done} de {total}"
 
-#: pocketarch-installer:10693
+#: pocketarch-installer:10684
 msgid "Resume"
 msgstr "Reanudar"
 
-#: pocketarch-installer:10698
+#: pocketarch-installer:10689
 #, python-brace-format
 msgid "The download did not finish: {error}"
 msgstr "La descarga no terminó: {error}"
 
-#: pocketarch-installer:10699
+#: pocketarch-installer:10690
 #, python-brace-format
 msgid "{size} to download, from {host}"
 msgstr "{size} para descargar, desde {host}"
 
-#: pocketarch-installer:10702 pocketarch-installer:11032
+#: pocketarch-installer:10693 pocketarch-installer:11026
 msgid "Try again"
 msgstr "Volver a intentarlo"
 
-#: pocketarch-installer:10707
+#: pocketarch-installer:10698
 msgid "No download is offered right now"
 msgstr "Ahora no se ofrece ninguna descarga"
 
-#: pocketarch-installer:10707
+#: pocketarch-installer:10698
 msgid "none published yet"
 msgstr "aún no se ha publicado ninguna"
 
-#: pocketarch-installer:10709
+#: pocketarch-installer:10700
 msgid "Choose a file…"
 msgstr "Elegir un archivo…"
 
-#: pocketarch-installer:10719
+#: pocketarch-installer:10710
 #, python-brace-format
 msgid "{done} of {total}"
 msgstr "{done} de {total}"
 
-#: pocketarch-installer:10773 pocketarch-installer:10858
-#: pocketarch-installer:11361
+#: pocketarch-installer:10764 pocketarch-installer:10852
+#: pocketarch-installer:11371
 msgid "Install PocketArch"
 msgstr "Instalar PocketArch"
 
-#: pocketarch-installer:10787
+#: pocketarch-installer:10778
 msgid "Systems, boot menu, backups and the rescue system"
 msgstr ""
 "Sistemas, menú de arranque, copias de seguridad y el sistema de rescate"
 
-#: pocketarch-installer:10829
+#: pocketarch-installer:10820
 msgid "paused"
 msgstr "en pausa"
 
-#: pocketarch-installer:10839
+#: pocketarch-installer:10830
 msgid "You can disconnect the phone."
 msgstr "Puedes desconectar el teléfono."
 
-#: pocketarch-installer:10843
+#: pocketarch-installer:10834
 msgid "Installing… The progress is on the page in front."
 msgstr "Instalando… El progreso se ve en la página de delante."
 
-#: pocketarch-installer:10848
+#: pocketarch-installer:10839
 msgid "Restoring the previous start… The progress is on the page in front."
 msgstr ""
 "Restaurando el inicio anterior… El progreso se ve en la página de delante."
 
-#: pocketarch-installer:10860 pocketarch-installer:10869
-#: pocketarch-installer:10984
+#: pocketarch-installer:10854 pocketarch-installer:10863
+#: pocketarch-installer:10978
 msgid "Advanced…"
 msgstr "Avanzado…"
 
-#: pocketarch-installer:10867
+#: pocketarch-installer:10861
 msgid ""
 "PocketArch cannot be installed on this phone yet. Unlocking its bootloader, "
 "backups and Motorola firmware are under Advanced."
@@ -4660,7 +4640,7 @@ msgstr ""
 "bootloader, las copias de seguridad y el firmware de Motorola están en "
 "Avanzado."
 
-#: pocketarch-installer:10875
+#: pocketarch-installer:10869
 msgid ""
 "PocketArch is made for the Volla Phone Plinius and Plinius Plus only. "
 "Backups of this phone are under Advanced, in the menu at the top right."
@@ -4669,19 +4649,19 @@ msgstr ""
 "copias de seguridad de este teléfono están en Avanzado, en el menú de arriba "
 "a la derecha."
 
-#: pocketarch-installer:10884
+#: pocketarch-installer:10878
 msgid "The phone cannot be used yet"
 msgstr "Todavía no se puede usar el teléfono"
 
-#: pocketarch-installer:10905 pocketarch-installer:11183
+#: pocketarch-installer:10899 pocketarch-installer:11193
 msgid "Choose an image file…"
 msgstr "Elegir un archivo de imagen…"
 
-#: pocketarch-installer:10917
+#: pocketarch-installer:10911
 msgid "Start as before"
 msgstr "Iniciar como antes"
 
-#: pocketarch-installer:10918
+#: pocketarch-installer:10912
 msgid ""
 "Until PocketArch is installed, the phone starts only the rescue system. To "
 "leave without installing, the app writes back what the rescue system "
@@ -4691,15 +4671,15 @@ msgstr ""
 "rescate. Para salir sin instalar, la app vuelve a escribir lo que sustituyó "
 "el sistema de rescate y deja el menú de arranque como estaba."
 
-#: pocketarch-installer:10920
+#: pocketarch-installer:10914
 msgid "Restore the previous start…"
 msgstr "Restaurar el inicio anterior…"
 
-#: pocketarch-installer:10925
+#: pocketarch-installer:10919
 msgid "Restore the previous start?"
 msgstr "¿Restaurar el inicio anterior?"
 
-#: pocketarch-installer:10926
+#: pocketarch-installer:10920
 msgid ""
 "PocketArch is not installed. The phone restarts and starts what it started "
 "before the rescue system."
@@ -4707,27 +4687,27 @@ msgstr ""
 "PocketArch no se instala. El teléfono se reinicia e inicia lo que iniciaba "
 "antes del sistema de rescate."
 
-#: pocketarch-installer:10927
+#: pocketarch-installer:10921
 msgid "Restore the previous start"
 msgstr "Restaurar el inicio anterior"
 
-#: pocketarch-installer:10934
+#: pocketarch-installer:10928
 msgid "Restoring the previous start"
 msgstr "Restaurando el inicio anterior"
 
-#: pocketarch-installer:10959
+#: pocketarch-installer:10953
 msgid "The phone starts as before"
 msgstr "El teléfono se inicia como antes"
 
-#: pocketarch-installer:10960
+#: pocketarch-installer:10954
 msgid "The rescue system is gone. You can disconnect the phone."
 msgstr "El sistema de rescate ya no está. Puedes desconectar el teléfono."
 
-#: pocketarch-installer:10963
+#: pocketarch-installer:10957
 msgid "The rescue system is still there"
 msgstr "El sistema de rescate sigue ahí"
 
-#: pocketarch-installer:10964
+#: pocketarch-installer:10958
 msgid ""
 "The original it replaced was not found. Choose it on the next page, as a "
 "file."
@@ -4735,23 +4715,23 @@ msgstr ""
 "No se encontró el original que sustituyó. Elígelo como archivo en la página "
 "siguiente."
 
-#: pocketarch-installer:10967
+#: pocketarch-installer:10961
 msgid "The phone still holds the rescue system."
 msgstr "El teléfono aún tiene el sistema de rescate."
 
-#: pocketarch-installer:10969
+#: pocketarch-installer:10963
 msgid "The previous start was not restored"
 msgstr "No se restauró el inicio anterior"
 
-#: pocketarch-installer:10983
+#: pocketarch-installer:10977
 msgid "Back to Volla OS or Ubuntu Touch…"
 msgstr "Volver a Volla OS o Ubuntu Touch…"
 
-#: pocketarch-installer:10998
+#: pocketarch-installer:10992
 msgid "Continue to the installation"
 msgstr "Ir a la instalación"
 
-#: pocketarch-installer:10999
+#: pocketarch-installer:10993
 msgid ""
 "For the installation the phone restarts into the rescue system of this app. "
 "Nothing is erased without asking you first."
@@ -4759,11 +4739,11 @@ msgstr ""
 "Para la instalación, el teléfono se reinicia en el sistema de rescate de "
 "esta aplicación. No se borra nada sin preguntarte antes."
 
-#: pocketarch-installer:11002 pocketarch-installer:11005
+#: pocketarch-installer:10996 pocketarch-installer:10999
 msgid "Check the phone"
 msgstr "Comprobar el teléfono"
 
-#: pocketarch-installer:11003
+#: pocketarch-installer:10997
 msgid ""
 "Click “Check the phone” below. The phone restarts a few times for this; "
 "nothing is erased without asking you first."
@@ -4771,30 +4751,30 @@ msgstr ""
 "Haz clic abajo en «Comprobar el teléfono». El teléfono se reinicia varias "
 "veces; no se borra nada sin preguntarte antes."
 
-#: pocketarch-installer:11006
+#: pocketarch-installer:11000
 msgid "Volla Phone Plinius"
 msgstr "Volla Phone Plinius"
 
-#: pocketarch-installer:11006
+#: pocketarch-installer:11000
 msgid "Phone model"
 msgstr "Modelo de teléfono"
 
-#: pocketarch-installer:11007 pocketarch-installer:11013
+#: pocketarch-installer:11001 pocketarch-installer:11007
 msgid "Checked after the click below"
 msgstr "Se comprueba tras hacer clic abajo"
 
-#: pocketarch-installer:11010
+#: pocketarch-installer:11004
 msgid ""
 "Unlocking it erases all data on the phone. Copy what you still need first."
 msgstr ""
 "Desbloquearlo borra todos los datos del teléfono. Copia antes lo que aún "
 "necesites."
 
-#: pocketarch-installer:11080
+#: pocketarch-installer:11074 pocketarch-installer:11095
 msgid "Turn on OEM unlocking"
 msgstr "Activa el desbloqueo OEM"
 
-#: pocketarch-installer:11081
+#: pocketarch-installer:11075
 msgid ""
 "On the phone, then continue here. The phone restarts into the bootloader by "
 "itself."
@@ -4802,11 +4782,18 @@ msgstr ""
 "En el teléfono; luego sigue aquí. El teléfono se reinicia solo en el "
 "bootloader."
 
-#: pocketarch-installer:11088
+#: pocketarch-installer:11076 pocketarch-installer:11097
+msgid ""
+"On the phone, open Settings → About phone and tap “Build number” seven times."
+msgstr ""
+"En el teléfono, abre Ajustes → Información del teléfono y toca siete veces "
+"«Número de compilación»."
+
+#: pocketarch-installer:11082
 msgid "Restarting into the bootloader"
 msgstr "Reiniciando en el bootloader"
 
-#: pocketarch-installer:11094
+#: pocketarch-installer:11088
 msgid ""
 "The system on the phone does not let the app restart it. Please start the "
 "bootloader by hand."
@@ -4814,23 +4801,31 @@ msgstr ""
 "El sistema del teléfono no deja que la aplicación lo reinicie. Arranca el "
 "bootloader a mano, por favor."
 
-#: pocketarch-installer:11112
+#: pocketarch-installer:11096
+msgid ""
+"On the phone, once Volla OS has started. Then start the bootloader again, "
+"where the app goes on."
+msgstr ""
+"En el teléfono, cuando Volla OS haya arrancado. Después arranca de nuevo el "
+"bootloader; ahí continúa la app."
+
+#: pocketarch-installer:11122
 msgid "The bootloader does not answer as expected"
 msgstr "El bootloader no responde como se esperaba"
 
-#: pocketarch-installer:11113
+#: pocketarch-installer:11123
 msgid "Restart the phone into the bootloader and connect it again."
 msgstr "Reinicia el teléfono en el bootloader y vuelve a conectarlo."
 
-#: pocketarch-installer:11115
+#: pocketarch-installer:11125
 msgid "Starting the rescue system"
 msgstr "Arrancando el sistema de rescate"
 
-#: pocketarch-installer:11126
+#: pocketarch-installer:11136
 msgid "OEM unlocking is still off"
 msgstr "El desbloqueo OEM sigue desactivado"
 
-#: pocketarch-installer:11127
+#: pocketarch-installer:11137
 msgid ""
 "It is turned on in Volla OS. The phone restarts into it, then this page "
 "shows what to do."
@@ -4838,11 +4833,11 @@ msgstr ""
 "Se activa en Volla OS. El teléfono se reinicia en él y luego esta página "
 "muestra qué hacer."
 
-#: pocketarch-installer:11128
+#: pocketarch-installer:11138
 msgid "Restart into Volla OS"
 msgstr "Reiniciar en Volla OS"
 
-#: pocketarch-installer:11132
+#: pocketarch-installer:11142
 msgid ""
 "PocketArch needs it. Unlocking erases all data on the phone: apps, photos, "
 "messages and accounts."
@@ -4850,15 +4845,15 @@ msgstr ""
 "PocketArch lo necesita. Desbloquear borra todos los datos del teléfono: "
 "apps, fotos, mensajes y cuentas."
 
-#: pocketarch-installer:11136
+#: pocketarch-installer:11146
 msgid "Unlock and erase…"
 msgstr "Desbloquear y borrar…"
 
-#: pocketarch-installer:11179
+#: pocketarch-installer:11189
 msgid "Download PocketArch"
 msgstr "Descargar PocketArch"
 
-#: pocketarch-installer:11180
+#: pocketarch-installer:11190
 msgid ""
 "The phone is ready. Once PocketArch is downloaded and checked, it goes on by "
 "itself."
@@ -4866,11 +4861,11 @@ msgstr ""
 "El teléfono está listo. En cuanto PocketArch esté descargado y comprobado, "
 "sigue solo."
 
-#: pocketarch-installer:11211
+#: pocketarch-installer:11221
 msgid "Where should PocketArch go?"
 msgstr "¿Dónde debe ir PocketArch?"
 
-#: pocketarch-installer:11213
+#: pocketarch-installer:11223
 #, python-brace-format
 msgid ""
 "Recommended. {Name} stays inside the phone, and at each start a menu lets "
@@ -4879,7 +4874,7 @@ msgstr ""
 "Recomendado. {Name} se queda en el teléfono y en cada arranque un menú te "
 "deja elegir."
 
-#: pocketarch-installer:11216
+#: pocketarch-installer:11226
 #, python-brace-format
 msgid ""
 "Replaces {name}: everything on it is erased. PocketArch then starts without "
@@ -4888,17 +4883,17 @@ msgstr ""
 "Reemplaza {name}: se borra todo lo que contiene. PocketArch arranca entonces "
 "sin tarjeta de memoria, y más rápido."
 
-#: pocketarch-installer:11226
+#: pocketarch-installer:11236
 msgid "Look again"
 msgstr "Volver a mirar"
 
-#: pocketarch-installer:11238
+#: pocketarch-installer:11248
 msgid ""
 "There is no free space on the card. Choose what PocketArch should replace:"
 msgstr ""
 "No hay espacio libre en la tarjeta. Elige qué debe reemplazar PocketArch:"
 
-#: pocketarch-installer:11257
+#: pocketarch-installer:11267
 #, python-brace-format
 msgid ""
 "No memory card found. Put one of {size} or more into the phone, then look "
@@ -4907,7 +4902,7 @@ msgstr ""
 "No se encontró ninguna tarjeta de memoria. Pon una de {size} o más en el "
 "teléfono y vuelve a buscar."
 
-#: pocketarch-installer:11260
+#: pocketarch-installer:11270
 #, python-brace-format
 msgid ""
 "The memory card is too small: PocketArch needs {need} or more, this one has "
@@ -4916,7 +4911,7 @@ msgstr ""
 "La tarjeta de memoria es demasiado pequeña: PocketArch necesita {need} o "
 "más, esta tiene {size}."
 
-#: pocketarch-installer:11263
+#: pocketarch-installer:11273
 msgid ""
 "There is no free space on the card, and none of its systems can be replaced. "
 "Setting it up anew would erase everything on it; that is under Advanced in "
@@ -4926,15 +4921,15 @@ msgstr ""
 "reemplazar. Configurarla de nuevo borraría todo; eso está en Avanzado, en el "
 "menú."
 
-#: pocketarch-installer:11269
+#: pocketarch-installer:11279
 msgid "Change"
 msgstr "Cambiar"
 
-#: pocketarch-installer:11325 pocketarch-installer:11327
+#: pocketarch-installer:11335 pocketarch-installer:11337
 msgid "PIN"
 msgstr "PIN"
 
-#: pocketarch-installer:11326
+#: pocketarch-installer:11336
 msgid ""
 "PocketArch asks for it on the lock screen. Choose 4 to 12 digits and keep it "
 "in mind."
@@ -4942,64 +4937,64 @@ msgstr ""
 "PocketArch lo pide en la pantalla de bloqueo. Elige de 4 a 12 dígitos y "
 "recuérdalo bien."
 
-#: pocketarch-installer:11327
+#: pocketarch-installer:11337
 msgid "Repeat PIN"
 msgstr "Repetir PIN"
 
-#: pocketarch-installer:11355
+#: pocketarch-installer:11365
 msgid "Choose above where PocketArch should go."
 msgstr "Elige arriba dónde debe ir PocketArch."
 
-#: pocketarch-installer:11357
+#: pocketarch-installer:11367
 msgid "Choose above what PocketArch should replace."
 msgstr "Elige arriba qué debe reemplazar PocketArch."
 
-#: pocketarch-installer:11359 pocketarch-installer:11380
+#: pocketarch-installer:11369 pocketarch-installer:11390
 msgid "This takes up to an hour. Keep the phone connected."
 msgstr "Esto tarda hasta una hora. Mantén el teléfono conectado."
 
-#: pocketarch-installer:11361
+#: pocketarch-installer:11371
 msgid "Erase and install PocketArch"
 msgstr "Borrar e instalar PocketArch"
 
-#: pocketarch-installer:11381
+#: pocketarch-installer:11391
 #, python-brace-format
 msgid "Erase {name} and install"
 msgstr "Borrar {name} e instalar"
 
-#: pocketarch-installer:11406
+#: pocketarch-installer:11416
 #, python-brace-format
 msgid "Back up {name} first"
 msgstr "Primero, copia de seguridad: {name}"
 
-#: pocketarch-installer:11407
+#: pocketarch-installer:11417
 msgid "That is the way back. The backup is kept on this computer."
 msgstr "Es el camino de vuelta. La copia se guarda en este ordenador."
 
-#: pocketarch-installer:11410
+#: pocketarch-installer:11420
 #, python-brace-format
 msgid "Back up {name}"
 msgstr "Copiar {name}"
 
-#: pocketarch-installer:11415
+#: pocketarch-installer:11425
 #, python-brace-format
 msgid "{Name} is backed up"
 msgstr "{Name} tiene copia de seguridad"
 
-#: pocketarch-installer:11415
+#: pocketarch-installer:11425
 msgid "On this computer"
 msgstr "En este ordenador"
 
-#: pocketarch-installer:11424 pocketarch-installer:11427
+#: pocketarch-installer:11434 pocketarch-installer:11437
 msgid "Into the free space"
 msgstr "En el espacio libre"
 
-#: pocketarch-installer:11424
+#: pocketarch-installer:11434
 #, python-brace-format
 msgid "{size} on the card are unused. Nothing on the card is erased."
 msgstr "{size} de la tarjeta no se usan. No se borra nada de la tarjeta."
 
-#: pocketarch-installer:11427
+#: pocketarch-installer:11437
 #, python-brace-format
 msgid ""
 "{system} for PocketArch and {data} for your files. Nothing on the card is "
@@ -5008,27 +5003,27 @@ msgstr ""
 "{system} para PocketArch y {data} para tus archivos. No se borra nada de la "
 "tarjeta."
 
-#: pocketarch-installer:11436
+#: pocketarch-installer:11446
 #, python-brace-format
 msgid "{title} and its files on the card are erased."
 msgstr "Se borran {title} y sus archivos de la tarjeta."
 
-#: pocketarch-installer:11437
+#: pocketarch-installer:11447
 #, python-brace-format
 msgid "The personal files of {title} are there as well and are erased too."
 msgstr ""
 "Allí están también los archivos personales de {title}, que también se borran."
 
-#: pocketarch-installer:11439
+#: pocketarch-installer:11449
 #, python-brace-format
 msgid "Instead of {title}"
 msgstr "En lugar de {title}"
 
-#: pocketarch-installer:11441
+#: pocketarch-installer:11451
 msgid "Erase the memory card and set it up anew"
 msgstr "Borrar la tarjeta de memoria y prepararla de nuevo"
 
-#: pocketarch-installer:11442
+#: pocketarch-installer:11452
 #, python-brace-format
 msgid ""
 "Everything on the card is erased. {system} for PocketArch and about {data} "
@@ -5037,19 +5032,19 @@ msgstr ""
 "Se borra todo lo de la tarjeta. {system} para PocketArch y unos {data} para "
 "tus archivos."
 
-#: pocketarch-installer:11461
+#: pocketarch-installer:11471
 msgid "Erase and install?"
 msgstr "¿Borrar e instalar?"
 
-#: pocketarch-installer:11461
+#: pocketarch-installer:11471
 msgid "Erase and install"
 msgstr "Borrar e instalar"
 
-#: pocketarch-installer:11479
+#: pocketarch-installer:11489
 msgid "Installing PocketArch"
 msgstr "Instalando PocketArch"
 
-#: pocketarch-installer:11509
+#: pocketarch-installer:11519
 #, python-brace-format
 msgid ""
 "Done restarts the phone, and PocketArch starts. The first start takes a few "
@@ -5062,7 +5057,7 @@ msgstr ""
 "el teléfono, su menú de arranque inicia «{title}» solo: esa entrada inicia "
 "ahora PocketArch, diga lo que diga su nombre."
 
-#: pocketarch-installer:11514
+#: pocketarch-installer:11524
 msgid ""
 "Done restarts the phone, and PocketArch starts. The first start takes a few "
 "minutes; unlock it with your PIN."
@@ -5070,7 +5065,7 @@ msgstr ""
 "«Hecho» reinicia el teléfono y se inicia PocketArch. El primer arranque "
 "tarda unos minutos; desbloquéalo con tu PIN."
 
-#: pocketarch-installer:11517
+#: pocketarch-installer:11527
 #, python-brace-format
 msgid ""
 "Done restarts the phone. At every start a menu shows for five seconds, then "
@@ -5083,7 +5078,7 @@ msgstr ""
 "hay dentro del teléfono: {name}, diga lo que diga el nombre de la entrada. "
 "El primer arranque de PocketArch tarda unos minutos; desbloquéalo con tu PIN."
 
-#: pocketarch-installer:11522
+#: pocketarch-installer:11532
 #, python-brace-format
 msgid ""
 "Done restarts the phone. At every start a menu shows for five seconds, then "
@@ -5096,11 +5091,11 @@ msgstr ""
 "dentro del teléfono, normalmente la primera, inicia {name}. El primer "
 "arranque de PocketArch tarda unos minutos; desbloquéalo con tu PIN."
 
-#: pocketarch-installer:11529
+#: pocketarch-installer:11539
 msgid "Almost done"
 msgstr "Casi listo"
 
-#: pocketarch-installer:11530
+#: pocketarch-installer:11540
 msgid ""
 "PocketArch is installed, but the phone still holds the rescue system: the "
 "original it replaced was not found on the update server. Choose it on the "
@@ -5110,7 +5105,7 @@ msgstr ""
 "el original que sustituyó no se encontró en el servidor de actualizaciones. "
 "Elígelo como archivo en la página siguiente."
 
-#: pocketarch-installer:11535
+#: pocketarch-installer:11545
 msgid ""
 "The boot menu still shows what it showed before. Start again when you are "
 "ready."
@@ -5118,56 +5113,56 @@ msgstr ""
 "El menú de arranque sigue mostrando lo mismo que antes. Vuelve a empezar "
 "cuando estés listo."
 
-#: pocketarch-installer:11538
+#: pocketarch-installer:11548
 msgid "PocketArch was not installed"
 msgstr "PocketArch no se instaló"
 
-#: pocketarch-installer:11618
+#: pocketarch-installer:11628
 msgid "Earlier phones and backups…"
 msgstr "Teléfonos anteriores y copias de seguridad…"
 
-#: pocketarch-installer:11619
+#: pocketarch-installer:11629
 msgid "Inspect image file…"
 msgstr "Examinar archivo de imagen…"
 
-#: pocketarch-installer:11620
+#: pocketarch-installer:11630
 msgid "Search again"
 msgstr "Buscar de nuevo"
 
-#: pocketarch-installer:11621
+#: pocketarch-installer:11631
 msgid "Check the tools"
 msgstr "Comprobar las herramientas"
 
-#: pocketarch-installer:11622
+#: pocketarch-installer:11632
 #, python-brace-format
 msgid "About {name}"
 msgstr "Acerca de {name}"
 
-#: pocketarch-installer:11707
+#: pocketarch-installer:11717
 msgid "Connect the phone"
 msgstr "Conecta el teléfono"
 
-#: pocketarch-installer:11709
+#: pocketarch-installer:11719
 msgid ""
-"Connect the phone to this computer with a USB-C cable. The app finds it by "
-"itself."
+"Connect the phone to this computer with a USB-C cable and start its "
+"bootloader. The app finds it there by itself."
 msgstr ""
-"Conecta el teléfono a este ordenador con un cable USB-C. La app lo encuentra "
-"sola."
+"Conecta el teléfono a este ordenador con un cable USB-C y arranca su "
+"bootloader. Ahí la app lo encuentra sola."
 
-#: pocketarch-installer:11739
+#: pocketarch-installer:11749
 msgid "The app needs a few programs"
 msgstr "La aplicación necesita algunos programas"
 
-#: pocketarch-installer:11740
+#: pocketarch-installer:11750
 msgid "Please provide what is missing here, then check again."
 msgstr "Instala aquí lo que falta y vuelve a comprobar."
 
-#: pocketarch-installer:11746
+#: pocketarch-installer:11756
 msgid "How to provide them"
 msgstr "Cómo instalarlos"
 
-#: pocketarch-installer:11748
+#: pocketarch-installer:11758
 msgid ""
 "The Flatpak brings these programs along, so it seems to be damaged. Please "
 "install it again."
@@ -5175,15 +5170,15 @@ msgstr ""
 "El Flatpak incluye estos programas, así que parece estar dañado. Vuelve a "
 "instalarlo."
 
-#: pocketarch-installer:11751
+#: pocketarch-installer:11761
 msgid "Run this in a terminal:"
 msgstr "Ejecuta esto en un terminal:"
 
-#: pocketarch-installer:11752
+#: pocketarch-installer:11762
 msgid "Command"
 msgstr "Comando"
 
-#: pocketarch-installer:11754
+#: pocketarch-installer:11764
 msgid ""
 "Install them with your system's package manager, or use the Flatpak of this "
 "app, which brings them along."
@@ -5191,56 +5186,39 @@ msgstr ""
 "Instálalos con el gestor de paquetes de tu sistema o usa el Flatpak de esta "
 "aplicación, que ya los incluye."
 
-#: pocketarch-installer:11756
+#: pocketarch-installer:11766
 msgid "Check again"
 msgstr "Volver a comprobar"
 
-#: pocketarch-installer:11780
-msgid "Is USB debugging on?"
-msgstr "¿Está activada la depuración USB?"
-
-#: pocketarch-installer:11780
-msgid "How to turn it on"
-msgstr "Cómo activarla"
-
-#: pocketarch-installer:11789
-msgid "Phone not found?"
-msgstr "¿No se encuentra el teléfono?"
-
-#: pocketarch-installer:11790
-msgid "Start its bootloader (fastboot), where the app finds every phone."
-msgstr ""
-"Arranca su bootloader (fastboot), donde la app encuentra cualquier teléfono."
-
-#: pocketarch-installer:11801
+#: pocketarch-installer:11802
 msgid "A phone with PocketArch"
 msgstr "Un teléfono con PocketArch"
 
-#: pocketarch-installer:11802
+#: pocketarch-installer:11803
 msgid ""
 "To back up the phone or to install, start its bootloader as shown below."
 msgstr ""
 "Para hacer una copia de seguridad o instalar, arranca el bootloader del "
 "teléfono como se muestra abajo."
 
-#: pocketarch-installer:11804
+#: pocketarch-installer:11805
 msgid "A phone in the USB network"
 msgstr "Un teléfono en la red USB"
 
-#: pocketarch-installer:11805
+#: pocketarch-installer:11806
 msgid "Log in with the user name and password of its system to continue."
 msgstr ""
 "Inicia sesión con el usuario y la contraseña de su sistema para continuar."
 
-#: pocketarch-installer:11809
+#: pocketarch-installer:11810
 msgid "locked"
 msgstr "bloqueado"
 
-#: pocketarch-installer:11827
+#: pocketarch-installer:11828
 msgid "Found"
 msgstr "Encontrado"
 
-#: pocketarch-installer:11853
+#: pocketarch-installer:11854
 #, python-brace-format
 msgid ""
 "A phone is connected, but this user may not open it over USB. Install the "
@@ -5249,7 +5227,7 @@ msgstr ""
 "Hay un teléfono conectado, pero este usuario no tiene permiso para abrirlo "
 "por USB. Instala el paquete {package} y vuelve a conectarlo."
 
-#: pocketarch-installer:11855
+#: pocketarch-installer:11856
 msgid ""
 "A phone is connected, but this user may not open it over USB. It needs udev "
 "rules for Android devices."
@@ -5257,7 +5235,7 @@ msgstr ""
 "Hay un teléfono conectado, pero este usuario no tiene permiso para abrirlo "
 "por USB. Hacen falta reglas udev para dispositivos Android."
 
-#: pocketarch-installer:11877
+#: pocketarch-installer:11878
 msgid ""
 "In the bootloader the app starts its own rescue system, which backs up the "
 "phone and installs PocketArch."
@@ -5265,28 +5243,28 @@ msgstr ""
 "En el bootloader la aplicación arranca su propio sistema de rescate, que "
 "hace la copia de seguridad del teléfono e instala PocketArch."
 
-#: pocketarch-installer:11888
+#: pocketarch-installer:11889
 msgid "User name"
 msgstr "Nombre de usuario"
 
-#: pocketarch-installer:11890
+#: pocketarch-installer:11891
 msgid "Password"
 msgstr "Contraseña"
 
-#: pocketarch-installer:11899
+#: pocketarch-installer:11900
 msgid "This user name is not valid."
 msgstr "Este nombre de usuario no es válido."
 
-#: pocketarch-installer:11912
+#: pocketarch-installer:11913
 msgid "Login failed. Check the user name and password."
 msgstr ""
 "Error al iniciar sesión. Comprueba el nombre de usuario y la contraseña."
 
-#: pocketarch-installer:11923
+#: pocketarch-installer:11924
 msgid "Log in to the phone"
 msgstr "Iniciar sesión en el teléfono"
 
-#: pocketarch-installer:11924
+#: pocketarch-installer:11925
 msgid ""
 "Use the user name and password of the system on the phone. The password is "
 "only kept while this app is running."
@@ -5294,39 +5272,74 @@ msgstr ""
 "Usa el nombre de usuario y la contraseña del sistema del teléfono. La "
 "contraseña solo se conserva mientras esta aplicación está en ejecución."
 
-#: pocketarch-installer:11926
+#: pocketarch-installer:11927
 msgid "Log in"
 msgstr "Iniciar sesión"
 
-#: pocketarch-installer:11950
+#: pocketarch-installer:11951
 msgid "Storage location for backups"
 msgstr "Ubicación de las copias de seguridad"
 
-#: pocketarch-installer:11969
+#: pocketarch-installer:11970
 msgid "Inspect image file"
 msgstr "Examinar archivo de imagen"
 
-#: pocketarch-installer:11981
+#: pocketarch-installer:11982
 #, python-brace-format
 msgid "Content: {kind}"
 msgstr "Contenido: {kind}"
 
-#: pocketarch-installer:11982
+#: pocketarch-installer:11983
 #, python-brace-format
 msgid "File size: {size}"
 msgstr "Tamaño del archivo: {size}"
 
-#: pocketarch-installer:11984
+#: pocketarch-installer:11985
 msgid "The file is compressed with zstd."
 msgstr "El archivo está comprimido con zstd."
 
-#: pocketarch-installer:11993
+#: pocketarch-installer:11994
 msgid "All tools work."
 msgstr "Todas las herramientas funcionan."
 
-#: pocketarch-installer:11999
+#: pocketarch-installer:12000
 msgid "Back up and flash Volla and FuriLabs phones."
 msgstr "Copias de seguridad y flasheo de teléfonos Volla y FuriLabs."
+
+#~ msgid ""
+#~ "Open Settings → System → Developer options and turn on “OEM unlocking” "
+#~ "and “USB debugging”."
+#~ msgstr ""
+#~ "Abre Ajustes → Sistema → Opciones para desarrolladores y activa "
+#~ "«Desbloqueo de OEM» y «Depuración por USB»."
+
+#~ msgid ""
+#~ "Connect the phone to this computer with a USB-C cable and allow USB "
+#~ "debugging on the phone."
+#~ msgstr ""
+#~ "Conecta el teléfono a este ordenador con un cable USB-C y permite la "
+#~ "depuración por USB en el teléfono."
+
+#~ msgid ""
+#~ "Connect the phone to this computer with a USB-C cable. The app finds it "
+#~ "by itself."
+#~ msgstr ""
+#~ "Conecta el teléfono a este ordenador con un cable USB-C. La app lo "
+#~ "encuentra sola."
+
+#~ msgid "Is USB debugging on?"
+#~ msgstr "¿Está activada la depuración USB?"
+
+#~ msgid "How to turn it on"
+#~ msgstr "Cómo activarla"
+
+#~ msgid "Phone not found?"
+#~ msgstr "¿No se encuentra el teléfono?"
+
+#~ msgid "Start its bootloader (fastboot), where the app finds every phone."
+#~ msgstr ""
+#~ "Arranca su bootloader (fastboot), donde la app encuentra cualquier "
+#~ "teléfono."
 
 #~ msgid "Unlock data"
 #~ msgstr "Datos de desbloqueo"
