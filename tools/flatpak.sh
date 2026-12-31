@@ -7,7 +7,7 @@
 #   tools/flatpak.sh --remote HOST    builds the architecture that is not this machine's on HOST over SSH
 #                                     (for example an aarch64 phone: natively instead of under qemu); HOST
 #                                     needs flatpak-builder and elfutils, its build state stays in
-#                                     ~/pocketarch-installer-flatpak. What comes back is checked against
+#                                     ~/.build/build/installer-flatpak. What comes back is checked against
 #                                     the build made here, so both are built
 #   tools/flatpak.sh --release        also publishes them as the release of the current version, together
 #                                     with the archives of tools/archive.sh (for use without Flatpak), and
@@ -100,7 +100,7 @@ fi
 
 # On the remote host: the sources as flatpak-builder takes them from here (the manifest skips build, .git,
 # pkg and src) plus the rescue files, which are not in git. Everything lives in one folder of its own there.
-remote_dir=pocketarch-installer-flatpak
+remote_dir=.build/build/installer-flatpak
 build_remote() {
 	local arch=$1 bundle=$2
 	msg "Building $id $version for $arch on $remote"
